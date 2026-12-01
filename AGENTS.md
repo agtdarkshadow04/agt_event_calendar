@@ -13,10 +13,8 @@ write rarely, the data is small, and one process owns it. Deployment: Docker Com
 local systemd service on Ubuntu/Debian (`deploy/agt-event-calendar.service`); both are documented in `README.md`.
 
 This app follows, and is the reference implementation of, the
-**[AGT Web Application Specification](docs/agt-webapp-spec.md) v7.0.0-rc.2**
-(`agtdarkshadow04/agt_webapp_specification@v7.0.0-rc.2`), the release candidate of 7.0.0, which the calendar
-implements before 7.0.0 is released (SPEC-1, SPEC-2). Pin `v7.0.0` once it is tagged, before the next release.
-Read it before changing architecture, API, security, UI or deployment. `docs/agt-webapp-spec.md` is a pinned copy of that tag: never edit it (SPEC-2). Propose rule changes as
+**[AGT Web Application Specification](docs/agt-webapp-spec.md) v7.0.0**
+(`agtdarkshadow04/agt_webapp_specification@v7.0.0`). Read it before changing architecture, API, security, UI or deployment. `docs/agt-webapp-spec.md` is a pinned copy of that tag: never edit it (SPEC-2). Propose rule changes as
 a PR to the spec repository (SPEC-4); move to a newer spec version in a PR of its own (SPEC-3). Where this app
 differs from the spec, see [Deviations](#deviations-from-the-agt-web-app-spec) below.
 
@@ -96,7 +94,7 @@ The Vite "chunks larger than 500 kB" warning on build is pre-existing and expect
 | `src/styles.css` | All public styling (grep for the class you need); imports `agt-base.css` first; admin styles in `src/admin/admin.css` |
 | `public/` | Static assets incl. the bundled fonts (NMS Futura, NMS Glyphs Mono, flags) and their licence files, copied unmodified from the spec (`server/test/assets.test.ts` checks the hashes). Large binaries — don't open |
 | `deploy/` | systemd unit and Caddy example for local installations |
-| `docs/agt-webapp-spec.md` | Pinned copy of the AGT Web Application Specification v7.0.0-rc.2 (tag `v7.0.0-rc.2`). Never edit; source: `agtdarkshadow04/agt_webapp_specification` |
+| `docs/agt-webapp-spec.md` | Pinned copy of the AGT Web Application Specification v7.0.0 (tag `v7.0.0`). Never edit; source: `agtdarkshadow04/agt_webapp_specification` |
 
 ## Conventions and gotchas
 
