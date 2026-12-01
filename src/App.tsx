@@ -409,7 +409,7 @@ function App() {
               <CakeIcon className="national-holidays-button-icon" />
             </button>
             <button
-              className={`account-button${member ? ' is-signed-in' : ''}`}
+              className="account-button"
               type="button"
               onClick={openAccount}
               aria-label={member ? formatTranslation(translations.signedInAs, { username: member.username }) : translations.openAccount}
