@@ -109,6 +109,10 @@ describe('members\' events (#79)', () => {
     assert.equal(edited.json().event.coverImageId, event.coverImageId, 'the cover is kept');
     const foreignCover = await put(test.editor, { ...validEvent, coverImageId: '33333333-3333-4333-8333-333333333333' });
     assert.equal(foreignCover.json().fields[0].code, 'image_not_found');
+    const removed = await put(test.editor, { ...validEvent, coverImageId: null });
+    assert.equal(removed.statusCode, 200, removed.body);
+    assert.equal(removed.json().event.coverImageId, null, 'a null cover removes it');
+    await put(test.editor, { ...validEvent, name: 'Renamed' });
     const byModerator = await put(test.mod, { ...validEvent, name: 'Fixed by a moderator' });
     assert.equal(byModerator.statusCode, 200);
     assert.equal(byModerator.json().event.coverImageId, null, 'leaving out the cover removes it');

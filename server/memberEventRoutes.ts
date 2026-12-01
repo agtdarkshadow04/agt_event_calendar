@@ -142,7 +142,8 @@ export async function registerMemberEventRoutes(fastify: FastifyInstance, contex
     const result = validateEventInput(request.body);
     if (!result.ok) throw new HttpError(400, 'validation_failed', 'The event is invalid.', result.errors);
     // A member keeps or removes the event's cover; a new cover is uploaded only with a new submission.
-    const cover = request.body.coverImageId ?? null;
+    // Fastify's default schema coercion turns a JSON null into '' for this string-or-null field: both mean "no cover".
+    const cover = request.body.coverImageId || null;
     if (cover !== null && cover.toLowerCase() !== existing.coverImageId) {
       throw new HttpError(400, 'validation_failed', 'The selected cover image does not exist.', [fieldError('coverImageId', 'image_not_found', 'Cover image')]);
     }
