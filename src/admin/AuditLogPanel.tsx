@@ -16,7 +16,7 @@ interface AuditEntry {
   at: string;
   lastAt: string;
   count: number;
-  actorType: 'admin' | 'anonymous';
+  actorType: 'admin' | 'member' | 'anonymous';
   actor: string | null;
   ipHash: string | null;
   client: 'web' | 'api';
@@ -78,6 +78,7 @@ export function AuditLogPanel() {
           <select value={draft.actorType} onChange={(change) => set('actorType', change.target.value)}>
             <option value="">{t.allValues}</option>
             <option value="admin">{t.actorAdmin}</option>
+            <option value="member">{t.actorMember}</option>
             <option value="anonymous">{t.actorAnonymous}</option>
           </select>
         </FilterField>
@@ -129,7 +130,7 @@ export function AuditLogPanel() {
                     <tr>
                       <td className="log-time"><LogTime value={entry.at} /></td>
                       <td>
-                        {entry.actorType === 'admin' ? t.actorAdmin : t.actorAnonymous}
+                        {entry.actorType === 'admin' ? t.actorAdmin : entry.actorType === 'member' ? t.actorMember : t.actorAnonymous}
                         {entry.actor && <><br /><strong>{entry.actor}</strong></>}
                       </td>
                       <td><code>{entry.action}</code></td>

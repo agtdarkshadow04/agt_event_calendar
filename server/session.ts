@@ -3,12 +3,18 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { AppContext } from './context';
 import { HttpError } from './http';
 import type { RecoverySession } from './dataWrite';
-import { createSession, deleteSession, getAdmin, sessionExpiry, sessionValid } from './repository';
+import type { AdminApiMember } from '../src/lib/api';
+import {
+  createMemberSession, createSession, deleteMemberSession, deleteSession, getAdmin, memberForSession, sessionExpiry,
+  sessionValid,
+} from './repository';
 
 export const SESSION_COOKIE = 'agt_session';
+/** The member session cookie (spec MEM-4, NAME-2); the Admin's keeps its legacy name (see AGENTS.md). */
+export const MEMBER_SESSION_COOKIE = 'agt_event_calendar_member_session';
 export const CSRF_HEADER = 'x-agt-request';
 
-const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
+export const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
 
 export function isSecureRequest(context: AppContext, request: FastifyRequest): boolean {
   const mode = context.config.secureCookie;
@@ -81,3 +87,48 @@ export function requireCsrfHeader(request: FastifyRequest): void {
   }
 }
 
+
+// ---------------------------------------------------------------- member sessions (spec MEM-4, MEM-5)
+
+const cookieOptions = (context: AppContext, request: FastifyRequest) =>
+  ({ httpOnly: true, sameSite: 'strict' as const, secure: isSecureRequest(context, request), path: '/' });
+
+/** Starts a member session that ends after `session.ttlHours`, or sooner when `maxSeconds` says so (spec IAM-7). */
+export function startMemberSession(
+  context: AppContext,
+  request: FastifyRequest,
+  reply: FastifyReply,
+  memberId: string,
+  maxSeconds?: number,
+): void {
+  const token = randomBytes(32).toString('base64url');
+  const ttlMs = context.config.sessionTtlHours * 3600_000;
+  const expires = new Date(Date.now() + (maxSeconds === undefined ? ttlMs : Math.min(ttlMs, maxSeconds * 1000)));
+  createMemberSession(context.db, tokenHash(token), memberId, expires);
+  reply.setCookie(MEMBER_SESSION_COOKIE, token, { ...cookieOptions(context, request), expires });
+}
+
+export function endMemberSession(context: AppContext, request: FastifyRequest, reply: FastifyReply): void {
+  const token = request.cookies[MEMBER_SESSION_COOKIE];
+  if (token) {
+    try {
+      deleteMemberSession(context.db, tokenHash(token));
+    } catch {
+      // The database may have been replaced by a restore.
+    }
+  }
+  reply.clearCookie(MEMBER_SESSION_COOKIE, cookieOptions(context, request));
+}
+
+/**
+ * The active member of the request's member cookie, or null. An AGT member's session counts only while AGT sign-in
+ * is available (spec IAM-8). Only the authentication hook calls this; handlers read `request.member`.
+ */
+export function memberOfRequest(context: AppContext, request: FastifyRequest, iamAvailable: () => boolean): AdminApiMember | null {
+  const token = request.cookies?.[MEMBER_SESSION_COOKIE];
+  if (!token || context.operation.state === 'restore_failed') return null;
+  const member = memberForSession(context.db, tokenHash(token));
+  if (!member) return null;
+  if (member.authSource === 'agt_iam' && !iamAvailable()) return null;
+  return member;
+}

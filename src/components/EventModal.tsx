@@ -17,6 +17,8 @@ interface EventModalProps {
   bookmarked: boolean;
   bookmarkError: string;
   onToggleBookmark: (id: string) => boolean;
+  /** Moderators only (#79): unpublishes the event after a confirmation; resolves to an error text, or null. */
+  onUnpublish?: (id: string) => Promise<string | null>;
   onClose: () => void;
 }
 
@@ -56,12 +58,14 @@ export function EventModal({
   bookmarked,
   bookmarkError,
   onToggleBookmark,
+  onUnpublish,
   onClose,
 }: EventModalProps) {
   const translations = getTranslations(locale);
   const dialogRef = useRef<HTMLDivElement>(null);
   const shareRequestRef = useRef(0);
   const [coverFailed, setCoverFailed] = useState(false);
+  const [unpublish, setUnpublish] = useState<{ confirming: boolean; error: string | null }>({ confirming: false, error: null });
   const [shareState, setShareState] = useState<
     'idle' | 'copying' | 'copied' | 'error'
   >('idle');
@@ -73,6 +77,7 @@ export function EventModal({
 
   useEffect(() => {
     setCoverFailed(false);
+    setUnpublish({ confirming: false, error: null });
   }, [selectedEvent]);
 
   useEffect(() => {
@@ -159,6 +164,23 @@ export function EventModal({
             </p>
           </div>
           <div className="modal-header-actions">
+            {onUnpublish && !unpublish.confirming && (
+              <button className="button button-secondary" type="button" onClick={() => setUnpublish({ confirming: true, error: null })}>
+                {translations.unpublishEvent}
+              </button>
+            )}
+            {onUnpublish && unpublish.confirming && (
+              <span className="event-unpublish-confirm" role="group" aria-label={translations.unpublishEvent}>
+                <span>{formatTranslation(translations.unpublishConfirm, { name: event.name })}</span>
+                <button className="button button-primary" type="button" onClick={() => {
+                  void onUnpublish(event.id).then((error) => setUnpublish({ confirming: error !== null, error }));
+                }}>{translations.confirmAction}</button>
+                <button className="button button-secondary" type="button" onClick={() => setUnpublish({ confirming: false, error: null })}>
+                  {translations.cancelAction}
+                </button>
+              </span>
+            )}
+            {unpublish.error && <span className="modal-share-status error-note" role="alert">{unpublish.error}</span>}
             {shareState === 'error' && (
               <span className="modal-share-status error-note" role="alert">
                 {translations.copyUrlError}

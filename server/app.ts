@@ -11,9 +11,15 @@ import Fastify, { LogController } from 'fastify';
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from 'fastify';
 import { fieldError } from '../src/lib/errors';
 import type { FieldError } from '../src/lib/errors';
+import { roleAtLeast } from '../src/lib/api';
 import type { ApiEvent, PublicSettings } from '../src/lib/api';
 import { isLegacyEventId, isUuidV4, validateAgtUsername, validateEventInput } from '../src/lib/validation';
 import { registerAdminRoutes } from './adminRoutes';
+import { registerAuthentication } from './authentication';
+import type { IamVerifier } from './iam';
+import { iamAvailable } from './members';
+import { registerMemberEventRoutes } from './memberEventRoutes';
+import { registerMemberRoutes } from './memberRoutes';
 import { auditFailure, registerAudit, setAudit } from './audit';
 import { createAltchaChallenge, ensureAltchaKey, verifyAltchaPayload } from './altcha';
 import type { AppContext } from './context';
@@ -67,6 +73,8 @@ export interface BuildOptions {
   logger?: FastifyBaseLogger;
   /** Directory with the built SPA (`dist/`). Skipped when it does not exist. */
   staticDir?: string;
+  /** Replaces AGT IAM in tests; otherwise `IamClient` talks to `iam.baseUrl` (spec IAM-2). */
+  iam?: IamVerifier;
 }
 
 /** Public event shape; the response schema also strips status and submitter fields. */
@@ -86,6 +94,7 @@ export function publicSettings(context: AppContext): PublicSettings {
     glyphToolUrl: setting(context, 'site.glyphToolUrl'),
     submissionsEnabled: setting(context, 'submissions.enabled'),
     maxImageBytes: setting(context, 'uploads.maxImageBytes'),
+    iam: { signIn: iamAvailable(context) },
   };
 }
 
@@ -146,6 +155,8 @@ export async function buildApp(context: AppContext, options: BuildOptions = {}):
   // Cookies first: the lock's onRequest hook reads the session cookie of a failed restore's recovery session.
   await app.register(fastifyCookie);
   registerOperationLock(app, context.operation, (request) => isRecoveryRequest(context, request));
+  // After the lock, so no session is looked up during a restore; before the audit hook reads `request.member`.
+  registerAuthentication(app, context);
   await registerOpenApi(app, context.version);
   registerAudit(app, context);
   scheduleRetention(app, context);
@@ -318,7 +329,11 @@ export async function buildApp(context: AppContext, options: BuildOptions = {}):
     const image = isUuidV4(request.params.id) ? getImage(context.db, request.params.id) : null;
     const visible = image && (
       context.db.prepare("SELECT 1 FROM events WHERE cover_image_id = ? AND status = 'published'").get(image.id) !== undefined ||
-      hasValidSession(context, request)
+      hasValidSession(context, request) ||
+      // A member sees the covers of their own events, and a Moderator those of pending ones too (spec MEM-1).
+      (request.member && context.db.prepare(
+        "SELECT 1 FROM events WHERE cover_image_id = ? AND (submitted_by_member_id = ? OR (? AND status = 'pending'))",
+      ).get(image.id, request.member.id, roleAtLeast(request.member.role, 'Moderator') ? 1 : 0) !== undefined)
     );
     const filePath = image ? path.join(context.config.uploadsDir, image.fileName) : '';
     if (!image || !visible || !existsSync(filePath)) throw new HttpError(404, 'not_found', 'Image not found.');
@@ -518,6 +533,8 @@ export async function buildApp(context: AppContext, options: BuildOptions = {}):
   });
 
   await app.register(async (admin) => registerAdminRoutes(admin, context));
+  await app.register(async (members) => registerMemberRoutes(members, context, { warnPlainHttp: warnPlainHttpCredentials, iam: options.iam }));
+  await app.register(async (members) => registerMemberEventRoutes(members, context));
 
   // ------------------------------------------------------------- built SPA
 

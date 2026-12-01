@@ -8,7 +8,7 @@ import { EVENT_STATUSES, isUuidV4, validateChangeLogInput, validateEventInput, v
 import type { EventStatus } from '../src/lib/validation';
 import { fieldError } from '../src/lib/errors';
 import { changedFields, setAudit } from './audit';
-import { CSRF_HEADER, endSession, hasValidSession, recoverySessionOf, requireCsrfHeader, startSession } from './session';
+import { CSRF_HEADER, endSession, recoverySessionOf, startSession } from './session';
 import { discardBackup, downloadBackup, previewRestore, restoreBackup } from './backup';
 import { EDITABLE_SETTINGS, SETTING_KEYS } from './config';
 import type { SettingKey } from './config';
@@ -21,7 +21,7 @@ import { migrateFromAmplify } from './migration';
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, checkAdminPassword, hashPassword } from './passwords';
 import { SECURITY, errorResponses } from './openapi';
 import {
-  deleteAllSessions, deleteChangeLog, deleteEvent, deleteHoliday, deleteImageRow, deleteSetting, getAdmin, getChangeLog,
+  deleteAllSessions, deleteChangeLog, deleteIamMemberSessions, deleteEvent, deleteHoliday, deleteImageRow, deleteSetting, getAdmin, getChangeLog,
   getEvent, getHoliday, getImage, insertChangeLog, insertEvent, insertHoliday, insertImage, listChangeLog, listEvents,
   listHolidays, listImages, replaceImageRow, setEventStatus, setSetting, unreferencedImages, updateAdminPassword,
   updateChangeLog, updateEvent, updateHoliday,
@@ -76,11 +76,7 @@ function statusFrom(value: unknown, fallback: EventStatus): EventStatus {
 export async function registerAdminRoutes(fastify: FastifyInstance, context: AppContext): Promise<void> {
   const app = fastify.withTypeProvider<TypeBoxTypeProvider>();
 
-  app.addHook('onRequest', async (request: FastifyRequest) => {
-    if (!request.url.startsWith('/api/admin/')) return;
-    if (request.method !== 'GET' && request.method !== 'HEAD') requireCsrfHeader(request);
-    if (!hasValidSession(context, request)) throw new HttpError(401, 'unauthorized', 'Sign in as the admin to continue.');
-  });
+  // The session and CSRF checks are the one authentication hook's (server/authentication.ts, AUTH-9).
 
   // ------------------------------------------------------------- account
 
@@ -501,6 +497,8 @@ export async function registerAdminRoutes(fastify: FastifyInstance, context: App
         if (value === null) deleteSetting(context.db, key);
         else setSetting(context.db, key, value);
       }
+      // Turning AGT sign-in off ends every AGT member's session in the same write (spec IAM-8).
+      if (before.get('iam.enabled') === true && setting(context, 'iam.enabled') === false) deleteIamMemberSessions(context.db);
     })();
     const after = settingStates(context);
     setAudit(request, {

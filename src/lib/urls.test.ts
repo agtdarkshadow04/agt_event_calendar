@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { buildGlyphToolUrl, withEventId } from './urls';
+import { buildGlyphToolUrl, memberPageOf, withEventId, withMemberPage } from './urls';
 
 describe('buildGlyphToolUrl', () => {
   it('builds the expected Glyph Tool URL', () => {
@@ -38,5 +38,16 @@ describe('withEventId', () => {
       withEventId('https://calendar.example/?event_id=A1B2&view=month#events', null),
       'https://calendar.example/?view=month#events',
     );
+  });
+});
+
+describe('member pages', () => {
+  it('reads and writes ?page= for the member dialogs, ignoring unknown pages', () => {
+    assert.equal(memberPageOf('https://calendar.example/?page=login'), 'login');
+    assert.equal(memberPageOf('https://calendar.example/?page=moderation&event_id=x'), 'moderation');
+    assert.equal(memberPageOf('https://calendar.example/?page=admin'), null);
+    assert.equal(memberPageOf('https://calendar.example/'), null);
+    assert.equal(withMemberPage('https://calendar.example/?event_id=x', 'submissions'), 'https://calendar.example/?event_id=x&page=submissions');
+    assert.equal(withMemberPage('https://calendar.example/?page=login&event_id=x', null), 'https://calendar.example/?event_id=x');
   });
 });

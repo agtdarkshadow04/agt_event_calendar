@@ -95,3 +95,22 @@
   # serverMaxEntries: 100000     # 1000–10000000
   # auditRetentionDays: 365      # 30–3650; at least 30 so recent history cannot be erased
   # auditMaxEntries: 1000000     # 10000–10000000
+
+# iam:
+  # AGT sign-in: members sign in with their AGT account through AGT IAM
+  # (README, AGT sign-in). Off by default; while it is off, the server makes no
+  # outbound request. `enabled` can also be set in the dashboard; the other
+  # keys only here. The API key is AGT_EVENT_CALENDAR_IAM_API_KEY in .env.
+  # enabled: false
+  # The AGT IAM address: https://, or http:// only to localhost (for tests).
+  # baseUrl: https://iam.example.org
+  # The App ID AGT IAM registered for this installation.
+  # appId: agt-event-calendar
+  # How long a sign-in waits for AGT IAM, in seconds (1-30). No retries.
+  # timeoutSeconds: 10
+  # The role (Editor or Moderator) of an authorized AGT tier roleMap does not list.
+  # defaultRole: Editor
+  # AGT IAM tier -> role, matched exactly as AGT IAM sends it. The tiers AGT IAM
+  # admins assign are NOACCESS (always refused), READ, WRITE, SUBADMIN1,
+  # SUBADMIN2 and ADMIN; an ADMIN tier never makes anyone the calendar's Admin.
+  # roleMap: { WRITE: Editor, SUBADMIN1: Moderator, SUBADMIN2: Moderator, ADMIN: Moderator }

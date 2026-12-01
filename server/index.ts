@@ -54,6 +54,8 @@ async function main() {
     db,
     logs,
     setupPassword: setupPassword.value,
+    // An app secret (spec IAM-1, CFG-2); an empty value means "not set".
+    iamApiKey: process.env.AGT_EVENT_CALENDAR_IAM_API_KEY?.trim() || null,
     operation: new OperationLock(),
     version: appVersion(root),
   };

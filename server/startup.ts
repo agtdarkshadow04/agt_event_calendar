@@ -6,6 +6,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import type { FastifyBaseLogger } from 'fastify';
 import { restoreFailedMarkerPath } from './backup';
 import type { AppContext } from './context';
+import { settingOrDefault } from './context';
+import { iamMissingName, iamStatus } from './iam';
 import { SCHEMA_VERSION } from './db';
 import type { Migration } from './db';
 import { LOG_SCHEMA_VERSION } from './logs';
@@ -69,6 +71,13 @@ export function logStartup(log: FastifyBaseLogger, context: AppContext, info: St
   if (config.file.altcha?.hmacKey !== undefined) {
     log.warn({ source: 'config', key: 'altcha.hmacKey' },
       'altcha.hmacKey in config.yaml is deprecated and ignored: the captcha key is generated and stored in the database. Remove it from config.yaml.');
+  }
+
+  // AGT sign-in is on but incomplete: name what is missing, never a value (spec IAM-1).
+  const iam = iamStatus(config, context.iamApiKey, settingOrDefault(context, 'iam.enabled'));
+  if (iam.enabled && !iam.available) {
+    log.warn({ source: 'config', missing: iam.missing.map(iamMissingName) },
+      `AGT sign-in is on but not configured: set ${iam.missing.map(iamMissingName).join(', ')}.`);
   }
 
   if (getAdmin(context.db)) {

@@ -58,12 +58,12 @@ export function outcomeFor(statusCode: number): AuditOutcome {
 
 /**
  * Every non-GET /api/ route; GET routes marked `config.audit`; every 401/403
- * from /api/admin/; every 429 from any route. Unknown routes are not audited.
+ * from /api/admin/ and /api/member/; every 429 from any route. Unknown routes are not audited.
  */
 export function shouldAudit(method: string, route: string | undefined, statusCode: number, configAudit: boolean): boolean {
   if (!route || !route.startsWith('/api/')) return false;
   if (statusCode === 429) return true;
-  if (route.startsWith('/api/admin/') && (statusCode === 401 || statusCode === 403)) return true;
+  if ((route.startsWith('/api/admin/') || route.startsWith('/api/member/')) && (statusCode === 401 || statusCode === 403)) return true;
   if (method !== 'GET' && method !== 'HEAD') return true;
   return configAudit;
 }
@@ -94,11 +94,15 @@ export function registerAudit(app: FastifyInstance, context: AppContext): void {
       const statusCode = reply.statusCode;
       if (!shouldAudit(request.method, route, statusCode, request.routeOptions.config?.audit === true)) return;
       const audit = request.audit ?? {};
-      const admin = request.auditAdmin ?? null;
-      const actorType = audit.actorType ?? (admin !== null ? 'admin' : 'anonymous');
+      // On member routes only the member cookie counts, never the Admin's (spec MEM-5).
+      const admin = route!.startsWith('/api/member/') ? null : request.auditAdmin ?? null;
+      // A member is set by the authentication hook on member routes (spec MEM-10, LOG-10).
+      const member = request.member ?? null;
+      const actorType = audit.actorType ?? (admin !== null ? 'admin' : member !== null ? 'member' : 'anonymous');
+      const defaultActor = actorType === 'admin' ? admin : actorType === 'member' ? member?.username ?? null : null;
       context.logs.writeAudit({
         actorType,
-        actor: audit.actor !== undefined ? audit.actor : actorType === 'admin' ? admin : null,
+        actor: audit.actor !== undefined ? audit.actor : defaultActor,
         ipHash: context.logs.ipHash(request.ip),
         client: request.headers[CLIENT_HEADER] === 'web' ? 'web' : 'api',
         action: (request.routeOptions.schema?.operationId as string | undefined) ?? `${request.method} ${route}`,

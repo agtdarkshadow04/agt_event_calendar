@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
-import { E2E_PORT, E2E_SETUP_PASSWORD } from './tests/e2e/fixtures';
+import { E2E_IAM_API_KEY, E2E_IAM_PORT, E2E_PORT, E2E_SETUP_PASSWORD } from './tests/e2e/fixtures';
 
 /**
  * Browser tests (AGT web app spec TEST-6). Playwright starts the built server with a fresh data directory, a test
@@ -23,6 +23,11 @@ writeFileSync(path.join(dir, 'config.yaml'), [
   'rateLimits:',
   '  login: { max: 1000 }',
   '  setup: { max: 1000 }',
+  // AGT sign-in against the fake AGT IAM (members.spec.ts, spec IAM-11); the Admin turns it on in the dashboard.
+  'iam:',
+  `  baseUrl: http://127.0.0.1:${E2E_IAM_PORT}`,
+  '  appId: app-calendar-e2e',
+  '  roleMap: { SUBADMIN1: Moderator, SUBADMIN2: Moderator }',
   '',
 ].join('\n'));
 
@@ -49,15 +54,25 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
     },
   ],
-  webServer: {
-    command: 'node dist-server/index.mjs',
-    url: `http://127.0.0.1:${E2E_PORT}/api/health`,
-    reuseExistingServer: false,
-    timeout: 60_000,
-    env: {
-      AGT_CONFIG_FILE: path.join(dir, 'config.yaml'),
-      AGT_SETUP_PASSWORD: E2E_SETUP_PASSWORD,
-      NODE_ENV: 'production',
+  webServer: [
+    // The fake AGT IAM the app's AGT sign-in calls (members.spec.ts).
+    {
+      command: 'node tests/e2e/fake-iam.ts',
+      url: `http://127.0.0.1:${E2E_IAM_PORT}/health`,
+      reuseExistingServer: false,
+      env: { FAKE_IAM_PORT: String(E2E_IAM_PORT), FAKE_IAM_API_KEY: E2E_IAM_API_KEY },
     },
-  },
+    {
+      command: 'node dist-server/index.mjs',
+      url: `http://127.0.0.1:${E2E_PORT}/api/health`,
+      reuseExistingServer: false,
+      timeout: 60_000,
+      env: {
+        AGT_CONFIG_FILE: path.join(dir, 'config.yaml'),
+        AGT_SETUP_PASSWORD: E2E_SETUP_PASSWORD,
+        AGT_EVENT_CALENDAR_IAM_API_KEY: E2E_IAM_API_KEY,
+        NODE_ENV: 'production',
+      },
+    },
+  ],
 });

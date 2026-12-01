@@ -11,6 +11,7 @@ import { AdminContext, errorMessage, useAdmin } from './context';
 import { EventsPanel } from './EventsPanel';
 import { getAdminTranslations } from './i18n';
 import { ImagesPanel } from './ImagesPanel';
+import { MembersPanel } from './MembersPanel';
 import { MigratePanel } from './MigratePanel';
 import { ServerLogPanel } from './ServerLogPanel';
 import { SettingsPanel } from './SettingsPanel';
@@ -24,7 +25,7 @@ type Phase =
   | { kind: 'dashboard'; username: string; setupPasswordStillSet: boolean; version: string };
 
 const TABS = [
-  'events', 'moderation', 'holidays', 'changelog', 'images', 'settings', 'serverLog', 'auditLog', 'migrate', 'backup', 'account',
+  'events', 'moderation', 'holidays', 'changelog', 'images', 'members', 'settings', 'serverLog', 'auditLog', 'migrate', 'backup', 'account',
 ] as const;
 type Tab = (typeof TABS)[number];
 
@@ -234,6 +235,7 @@ export function AdminApp() {
     holidays: t.tabHolidays,
     changelog: t.tabChangeLog,
     images: t.tabImages,
+    members: t.tabMembers,
     settings: t.tabSettings,
     serverLog: t.tabServerLog,
     auditLog: t.tabAuditLog,
@@ -306,6 +308,7 @@ export function AdminApp() {
                 {tab === 'holidays' && <HolidaysPanel />}
                 {tab === 'changelog' && <ChangeLogPanel />}
                 {tab === 'images' && <ImagesPanel />}
+                {tab === 'members' && <MembersPanel />}
                 {tab === 'settings' && <SettingsPanel />}
                 {tab === 'serverLog' && <ServerLogPanel onCleared={() => void refreshLogSummary(true)} />}
                 {tab === 'auditLog' && <AuditLogPanel />}

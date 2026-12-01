@@ -6,6 +6,56 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html), as described in §21 of the
 [AGT Web Application Specification](docs/agt-webapp-spec.md).
 
+## [3.1.0] - Unreleased
+
+### Added
+
+- **Member accounts** (AGT web app spec 7.0.0 §9.4, [#79](https://github.com/agtdarkshadow04/agt_event_calendar/issues/79)):
+  - **Who creates them:** the Admin creates local members in the new **Members** tab, with the role Editor or
+    Moderator, a username of 3–64 lowercase letters, digits, `.`, `_` or `-`, and a password of at least 12 characters.
+  - **Signing in:** members sign in from the new account button in the calendar header (or `?page=login`) and get
+    their own session cookie, `agt_event_calendar_member_session`. It is never accepted on admin routes, and the
+    Admin's cookie is never accepted on member routes.
+  - **Ending access:** a role change, deactivation, password reset or deletion signs the member out. Members change
+    their own password in the account dialog.
+- **Members' events:**
+  - **Editors** submit events **without the captcha and without an AGT username**. Their submissions count against
+    `submissions.rateLimit` per member, not per network address.
+  - **Their own submissions:** Editors see their submissions and their status under **My submissions**
+    (`?page=submissions`), and can edit or withdraw them while they are pending.
+  - **Moderators** also review the pending queue under **Moderation** (`?page=moderation`): they edit, approve or
+    reject pending events, and unpublish a published event from its details dialog. They never see an anonymous
+    submitter's AGT username.
+  - **The Admin's moderation queue** shows which member submitted an event.
+- **AGT sign-in through AGT IAM** (spec §9.5), off by default:
+  - **Turning it on:** the Admin turns it on with the new dashboard setting `iam.enabled`, once `iam.baseUrl`,
+    `iam.appId` and the new secret `AGT_EVENT_CALENDAR_IAM_API_KEY` are set.
+  - **Signing in:** members then choose **Local account** or **AGT account** when signing in.
+  - **AGT members:** the first sign-in creates the AGT member, and every sign-in sets their role from their AGT tier
+    (`iam.roleMap`, otherwise `iam.defaultRole`). The Admin can only activate, deactivate or delete AGT members.
+  - **Never stored or logged:** the password, AGT IAM's token and the API key.
+  - **Turning it off** signs every AGT member out.
+  - **Settings tab:** it shows what AGT sign-in still needs.
+- **API:**
+  - `/api/member/login`, `/api/member/iam/login`, `/api/member/logout`, `/api/member/session` and
+    `/api/member/password`;
+  - `/api/member/events`, `/api/member/moderation` and `/api/member/events/{id}/status`;
+  - `/api/admin/members` and `/api/admin/iam`;
+  - the `memberSessionCookie` OpenAPI scheme;
+  - the error codes `forbidden`, `iam_disabled`, `app_access_denied`, `managed_by_iam`, `iam_bad_gateway`,
+    `iam_unavailable` and `iam_timeout`, and the field code `email_not_allowed`;
+  - `submittedBy` on admin events, and `iam.signIn` in the public settings.
+- **Audit log:** entries for signed-in members, with the actor type `member` and their username.
+
+### Changed
+
+- **Spec:** the calendar follows the AGT Web Application Specification **v7.0.0-rc.2**, the release candidate of
+  7.0.0, while 7.0.0 is unreleased (SPEC-1, SPEC-2).
+- **Self-hosting:** the server still makes no outbound request, except to AGT IAM while AGT sign-in is on.
+- **Migrations:** database migration `0003` adds the `members` and `member_sessions` tables and
+  `events.submitted_by_member_id`. Log store migration `0002` allows member actors in the audit log. Both run at
+  startup, and backups from earlier versions still restore.
+
 ## [3.0.0] - 2026-11-10
 
 ### Upgrade notes

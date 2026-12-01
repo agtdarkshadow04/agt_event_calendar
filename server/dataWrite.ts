@@ -16,6 +16,11 @@ declare module 'fastify' {
   interface FastifyContextConfig {
     /** Whether the route changes the main database or `uploads/` (BAK-8). Every `/api/` route MUST declare it. */
     writesData?: boolean;
+    /**
+     * Work a data-writing route does before its data write, outside the write lock, e.g. asking AGT IAM (spec IAM-6),
+     * so it never holds a backup or a restore. Its result goes on the request for the handler.
+     */
+    prepare?: (request: FastifyRequest) => Promise<void>;
   }
 }
 
@@ -71,7 +76,9 @@ export function registerOperationLock(
     }
     if (writesData) {
       const handler = route.handler;
-      route.handler = function writesDataHandler(this: FastifyInstance, request, reply) {
+      const prepare = route.config?.prepare;
+      route.handler = async function writesDataHandler(this: FastifyInstance, request, reply) {
+        if (prepare) await prepare(request);
         return lock.withDataWrite(() => handler.call(this, request, reply));
       };
     }

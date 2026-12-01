@@ -3,17 +3,20 @@
 A **Fastify** server (`server/`, Node 26, TypeScript) owns a **SQLite** database (`better-sqlite3`) and serves a
 React 19 + Vite SPA (`src/`) plus a separate admin dashboard entry (`admin.html` → `src/admin/`). The REST API is
 described by an OpenAPI 3.1 document generated from the TypeBox route schemas (`/api/openapi.json`). No router or
-state library. No cloud services, no CDNs, and no outbound requests from the server. User prefs and bookmarks live
-in `localStorage`.
+state library. No cloud services, no CDNs, and no outbound requests from the server, except `IamClient`
+(`server/iam.ts`) to AGT IAM while the optional AGT sign-in is on (spec §9.5). User prefs and bookmarks live in
+`localStorage`. Besides the single Admin there are optional **members** (spec §9.4): Editors submit events without
+the captcha, Moderators also review them; local accounts, or AGT accounts through AGT IAM.
 
 **Database: SQLite**, because one instance serves one community: a single admin plus moderated public submissions
 write rarely, the data is small, and one process owns it. Deployment: Docker Compose (`docker-compose.yml`) or a
 local systemd service on Ubuntu/Debian (`deploy/agt-event-calendar.service`); both are documented in `README.md`.
 
 This app follows, and is the reference implementation of, the
-**[AGT Web Application Specification](docs/agt-webapp-spec.md) v6.0.0**
-(`agtdarkshadow04/agt_webapp_specification@v6.0.0`). Read it before changing architecture, API, security, UI or
-deployment. `docs/agt-webapp-spec.md` is a pinned copy of that tag: never edit it (SPEC-2). Propose rule changes as
+**[AGT Web Application Specification](docs/agt-webapp-spec.md) v7.0.0-rc.2**
+(`agtdarkshadow04/agt_webapp_specification@v7.0.0-rc.2`), the release candidate of 7.0.0, which the calendar
+implements before 7.0.0 is released (SPEC-1, SPEC-2). Pin `v7.0.0` once it is tagged, before the next release.
+Read it before changing architecture, API, security, UI or deployment. `docs/agt-webapp-spec.md` is a pinned copy of that tag: never edit it (SPEC-2). Propose rule changes as
 a PR to the spec repository (SPEC-4); move to a newer spec version in a PR of its own (SPEC-3). Where this app
 differs from the spec, see [Deviations](#deviations-from-the-agt-web-app-spec) below.
 
@@ -66,7 +69,15 @@ The Vite "chunks larger than 500 kB" warning on build is pre-existing and expect
 | `server/migration.ts`, `server/zip.ts` | Migrate from Amplify (ZIP import) and safe ZIP reading |
 | `server/backup.ts` | Backup export / restore (never writes `config.yaml`); manifest checks (`parseManifest`); restore steps, rollback and `restore-failed.json` (BAK-4, BAK-10, BAK-11) |
 | `server/dataWrite.ts` | Operation lock (`idle`/`backup`/`restore`/`restore_failed`), `withDataWrite()`, `503 maintenance`, job runner |
-| `server/altcha.ts`, `server/passwords.ts`, `server/session.ts` | Captcha, scrypt hashes, cookie sessions |
+| `server/altcha.ts`, `server/passwords.ts`, `server/session.ts` | Captcha, scrypt hashes, cookie sessions (the Admin's and the members', MEM-4) |
+| `server/authentication.ts` | The one `onRequest` hook (AUTH-9, MEM-5): the Admin cookie on `/api/admin/*`, the member cookie on `/api/member/*` (sets `request.member`), CSRF on every admin and member write |
+| `server/members.ts`, `server/memberRoutes.ts` | Member accounts (spec §9.4): local and AGT sign-in, the member's own password, the Admin's Members tab (`/api/admin/members`), and `GET /api/admin/iam` |
+| `server/memberEventRoutes.ts`, `src/lib/memberEvents.ts` | Members' events (#79): submitting without ALTCHA (`submissions.rateLimit` per member), their own list, editing and withdrawing pending events, the Moderators' queue and status changes; the shared rules of who may do what |
+| `server/iam.ts` | AGT sign-in (spec §9.5): `IamClient`, the only outbound request (`POST <iam.baseUrl>/api/v1/auth/verify`), the IAM-5 answer mapping, `iamStatus()` |
+| `src/lib/memberApi.ts` | The public UI's member calls |
+| `src/components/AccountModal.tsx`, `MemberEventsModal.tsx` | The account dialog (sign-in with the local/AGT radio group, password change, sign-out) and the My submissions / Moderation lists (`?page=login|submissions|moderation`) |
+| `src/admin/MembersPanel.tsx` | The Members tab |
+| `tests/e2e/fake-iam.ts`, `tests/e2e/members.spec.ts` | A fake AGT IAM (port 4182, a second Playwright `webServer`) and the member and AGT sign-in browser tests |
 | `server/test/` | `node:test` + Fastify `inject()`; `helpers.ts`; `fixtures/amplify-migration/` is the reference ZIP |
 | `tests/e2e/`, `playwright.config.ts` | Playwright browser tests (TEST-6): `setup.e2e.ts` is the first-run setup project; `fixtures.ts` fails a test on any console error or CSP violation |
 | `.github/PULL_REQUEST_TEMPLATE/release.md` | Release PR checklist (VER-12, TEST-6 to TEST-9): `?template=release.md` |
@@ -85,7 +96,7 @@ The Vite "chunks larger than 500 kB" warning on build is pre-existing and expect
 | `src/styles.css` | All public styling (grep for the class you need); imports `agt-base.css` first; admin styles in `src/admin/admin.css` |
 | `public/` | Static assets incl. the bundled fonts (NMS Futura, NMS Glyphs Mono, flags) and their licence files, copied unmodified from the spec (`server/test/assets.test.ts` checks the hashes). Large binaries — don't open |
 | `deploy/` | systemd unit and Caddy example for local installations |
-| `docs/agt-webapp-spec.md` | Pinned copy of the AGT Web Application Specification v6.0.0 (tag `v6.0.0`). Never edit; source: `agtdarkshadow04/agt_webapp_specification` |
+| `docs/agt-webapp-spec.md` | Pinned copy of the AGT Web Application Specification v7.0.0-rc.2 (tag `v7.0.0-rc.2`). Never edit; source: `agtdarkshadow04/agt_webapp_specification` |
 
 ## Conventions and gotchas
 
@@ -111,7 +122,16 @@ The Vite "chunks larger than 500 kB" warning on build is pre-existing and expect
   is never a key. Validate with `isUuidV4()` / `isLegacyEventId()`.
 - **Schema changes:** add a new `server/migrations/000N_*.sql` and append it to `MIGRATIONS` in `server/db.ts`.
   Never edit a released migration. Restore upgrades older backups by running the migrations.
-- **No outbound requests** from the server, and no CDN assets in the client. Bundle everything.
+- **No outbound requests** from the server, and no CDN assets in the client. Bundle everything. The one exception is
+  `IamClient` in `server/iam.ts`, to `iam.baseUrl` while AGT sign-in is available (spec IAM-2). Never log, store or
+  return the traveller's password, AGT IAM's token, `censusSession`, `travellerFound` or
+  `AGT_EVENT_CALENDAR_IAM_API_KEY` (IAM-5, IAM-9). Tests use a fake AGT IAM on a loopback port, never the real one.
+- **Members (spec §9.4):** handlers read `request.member` (set by `server/authentication.ts`) and never inspect
+  cookies; the member cookie is never accepted on admin routes, nor the Admin's on member routes. Authorize roles
+  with `roleAtLeast()` from `src/lib/api.ts` on the server (`403 forbidden`); hiding a control is never access
+  control. Anything that ends a member's access (role change, deactivation, password reset, deletion) deletes their
+  `member_sessions` rows (AUTH-4). Member sessions are never backed up and a restore empties them (MEM-9). The AGT
+  sign-in calls AGT IAM in the route's `config.prepare` step, before the data write (IAM-6, BAK-8).
 - **Fetching:** the client uses `apiRequest()` (`cache: 'no-store'`); event data is never persisted
   client-side — don't add caching/service workers.
 - **Tests:** client tests (`src/lib/*.test.ts`, non-recursive glob) run in plain Node with no DOM; stub

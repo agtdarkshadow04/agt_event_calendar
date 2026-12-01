@@ -4,6 +4,9 @@ import { Type } from '@sinclair/typebox';
 import type { Static, TSchema } from '@sinclair/typebox';
 import { Value } from '@sinclair/typebox/value';
 import { parseDocument } from 'yaml';
+import { MEMBER_ROLES } from '../src/lib/api';
+import type { MemberRole } from '../src/lib/api';
+import { iamBaseUrlProblem } from './iam';
 
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
@@ -16,6 +19,7 @@ const LOG_LIMITS = {
   auditRetentionDays: Type.Integer({ minimum: 30, maximum: 3650 }),
   auditMaxEntries: Type.Integer({ minimum: 10_000, maximum: 10_000_000 }),
 };
+const MemberRoleSchema = Type.Union(MEMBER_ROLES.map((role) => Type.Literal(role)));
 const RateLimit = Type.Object({
   max: Type.Optional(PositiveInt(10_000)),
   windowMinutes: Type.Optional(PositiveInt(1440)),
@@ -73,6 +77,14 @@ export const ConfigFileSchema = Type.Object({
     maxUncompressedBytes: Type.Optional(Type.Integer({ minimum: 1024, maximum: 8 * 1024 ** 3 })),
     maxEntries: Type.Optional(Type.Integer({ minimum: 1, maximum: 100_000 })),
   }, { additionalProperties: false })),
+  iam: Type.Optional(Type.Object({
+    enabled: Type.Optional(Type.Boolean()),
+    baseUrl: Type.Optional(Type.String({ minLength: 1, maxLength: 2000 })),
+    appId: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
+    timeoutSeconds: Type.Optional(Type.Integer({ minimum: 1, maximum: 30 })),
+    defaultRole: Type.Optional(MemberRoleSchema),
+    roleMap: Type.Optional(Type.Record(Type.String({ minLength: 1, maxLength: 200 }), MemberRoleSchema)),
+  }, { additionalProperties: false })),
   logs: Type.Optional(Type.Object({
     serverRetentionDays: Type.Optional(LOG_LIMITS.serverRetentionDays),
     serverMaxEntries: Type.Optional(LOG_LIMITS.serverMaxEntries),
@@ -101,6 +113,7 @@ export const EDITABLE_SETTINGS = {
   'migration.maxZipBytes': { schema: Type.Integer({ minimum: 1024, maximum: 2 * 1024 ** 3 }), default: 200 * 1024 ** 2, description: 'Maximum size of a migration or backup ZIP upload in bytes.' },
   'migration.maxUncompressedBytes': { schema: Type.Integer({ minimum: 1024, maximum: 8 * 1024 ** 3 }), default: 1024 ** 3, description: 'Maximum total uncompressed size of a ZIP in bytes.' },
   'migration.maxEntries': { schema: Type.Integer({ minimum: 1, maximum: 100_000 }), default: 10_000, description: 'Maximum number of entries in a ZIP.' },
+  'iam.enabled': { schema: Type.Boolean(), default: false, description: 'Let members sign in with their AGT account through AGT IAM; needs iam.baseUrl, iam.appId and AGT_EVENT_CALENDAR_IAM_API_KEY.' },
   'logs.serverRetentionDays': { schema: LOG_LIMITS.serverRetentionDays, default: 30, description: 'Days server log entries are kept (1–3650).' },
   'logs.serverMaxEntries': { schema: LOG_LIMITS.serverMaxEntries, default: 100_000, description: 'Maximum number of server log entries; the oldest are deleted first.' },
   'logs.auditRetentionDays': { schema: LOG_LIMITS.auditRetentionDays, default: 365, description: 'Days audit log entries are kept (at least 30).' },
@@ -130,6 +143,8 @@ export interface ResolvedConfig {
   secureCookie: boolean | 'auto';
   rateLimits: Record<'login' | 'setup' | 'adminUploads', { max: number; windowMinutes: number }>;
   altcha: { cost: number; challengeTtlSeconds: number };
+  /** AGT sign-in (spec IAM-1); `iam.enabled` is a dashboard setting, the rest is config-file-only. */
+  iam: { baseUrl: string | null; appId: string | null; timeoutSeconds: number; defaultRole: MemberRole; roleMap: Record<string, MemberRole> };
 }
 
 export class ConfigError extends Error {}
@@ -161,6 +176,9 @@ export function parseConfigText(text: string): ConfigFile {
     });
     throw new ConfigError(`Invalid config.yaml: ${messages.join('; ')}`);
   }
+  const baseUrl = (data as ConfigFile).iam?.baseUrl;
+  const problem = baseUrl === undefined ? null : iamBaseUrlProblem(baseUrl);
+  if (problem) throw new ConfigError(`Invalid config.yaml: iam.baseUrl: ${problem}`);
   return data as ConfigFile;
 }
 
@@ -204,6 +222,13 @@ export function resolveConfig(
     altcha: {
       cost: file.altcha?.cost ?? 5_000,
       challengeTtlSeconds: file.altcha?.challengeTtlSeconds ?? 600,
+    },
+    iam: {
+      baseUrl: file.iam?.baseUrl ?? null,
+      appId: file.iam?.appId ?? null,
+      timeoutSeconds: file.iam?.timeoutSeconds ?? 10,
+      defaultRole: file.iam?.defaultRole ?? 'Editor',
+      roleMap: file.iam?.roleMap ?? {},
     },
   };
 }

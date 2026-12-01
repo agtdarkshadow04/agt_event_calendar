@@ -26,7 +26,7 @@ export interface TestServer {
 }
 
 export async function createTestServer(
-  options: { config?: string; setupPassword?: string | null; staticDir?: string; version?: string } = {},
+  options: { config?: string; setupPassword?: string | null; staticDir?: string; version?: string; iamApiKey?: string | null } = {},
 ): Promise<TestServer> {
   const dir = mkdtempSync(path.join(tmpdir(), 'agt-test-'));
   const configText = options.config ?? '';
@@ -37,6 +37,7 @@ export async function createTestServer(
     db: openDatabase(config.databaseFile),
     logs: LogStore.open(config.logDatabaseFile),
     setupPassword: options.setupPassword === undefined ? SETUP_PASSWORD : options.setupPassword,
+    iamApiKey: options.iamApiKey ?? null,
     version: options.version ?? 'test',
     operation: new OperationLock(),
   };
@@ -134,3 +135,28 @@ export const validEvent = {
   portalCode: '0123ABCD4567',
   links: ['https://example.com'],
 };
+
+export const MEMBER_PASSWORD = 'member password 123';
+
+/** Creates a local member through the Admin's Members tab (spec MEM-7) and returns their ID. */
+export async function createMember(
+  server: TestServer,
+  adminCookie: string,
+  member: { username: string; role?: 'Editor' | 'Moderator'; password?: string },
+): Promise<string> {
+  const response = await server.app.inject({
+    method: 'POST',
+    url: '/api/admin/members',
+    headers: { cookie: adminCookie, ...CSRF },
+    payload: { username: member.username, role: member.role ?? 'Editor', password: member.password ?? MEMBER_PASSWORD },
+  });
+  if (response.statusCode !== 201) throw new Error(`Creating the member failed: ${response.body}`);
+  return (response.json() as { member: { id: string } }).member.id;
+}
+
+/** Signs a local member in and returns their member session cookie (spec MEM-6). */
+export async function memberLogin(server: TestServer, username: string, password = MEMBER_PASSWORD): Promise<string> {
+  const response = await server.app.inject({ method: 'POST', url: '/api/member/login', headers: CSRF, payload: { username, password } });
+  if (response.statusCode !== 200) throw new Error(`Member sign-in failed: ${response.body}`);
+  return cookieFrom(response);
+}

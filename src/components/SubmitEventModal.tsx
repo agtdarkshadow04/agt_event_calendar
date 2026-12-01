@@ -6,7 +6,9 @@ import { EMPTY_EVENT_FORM, EventFormFields, eventPayload } from './EventFormFiel
 import type { EventFormState } from './EventFormFields';
 import { PlusIcon, XIcon } from './Icons';
 import { useDialog } from './useDialog';
+import type { ApiMember } from '../lib/api';
 import { ApiError, apiRequest } from '../lib/client';
+import { submitMemberEvent } from '../lib/memberApi';
 import { LIMITS, validateAgtUsername, validateEventInput } from '../lib/validation';
 import type { FieldError } from '../lib/validation';
 import { formatTranslation, getTranslations } from '../translations';
@@ -18,13 +20,15 @@ interface SubmitEventModalProps {
   timeZoneOffset: number;
   submissionsEnabled: boolean;
   maxImageBytes: number;
+  /** A signed-in member submits without ALTCHA and without an AGT username (#79). */
+  member: ApiMember | null;
   onClose: () => void;
 }
 
 const megabytes = (bytes: number) => Number((bytes / 1024 / 1024).toFixed(1));
 
 export default function SubmitEventModal({
-  locale, timeZone, timeZoneOffset, submissionsEnabled, maxImageBytes, onClose,
+  locale, timeZone, timeZoneOffset, submissionsEnabled, maxImageBytes, member, onClose,
 }: SubmitEventModalProps) {
   const translations = getTranslations(locale);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -41,8 +45,8 @@ export default function SubmitEventModal({
     event.preventDefault();
     const payload = eventPayload(form, timeZoneOffset);
     const checked = validateEventInput(payload, translations);
-    const user = validateAgtUsername(username, translations);
-    const fieldErrors = [...(checked.ok ? [] : checked.errors), ...(user.ok ? [] : user.errors)];
+    const user = member ? null : validateAgtUsername(username, translations);
+    const fieldErrors = [...(checked.ok ? [] : checked.errors), ...(user && !user.ok ? user.errors : [])];
     if (cover && cover.size > maxImageBytes) {
       fieldErrors.push(fieldError('cover', 'file_too_large', translations.coverImage, { maxBytes: maxImageBytes }, translations));
     }
@@ -51,20 +55,23 @@ export default function SubmitEventModal({
       setState({ kind: 'error', message: translations.checkHighlightedFields });
       return;
     }
-    const altcha = new FormData(event.currentTarget).get('altcha');
-    if (typeof altcha !== 'string' || !altcha) {
+    const altcha = member ? null : new FormData(event.currentTarget).get('altcha');
+    if (!member && (typeof altcha !== 'string' || !altcha)) {
       setState({ kind: 'error', message: translations.captchaRequired });
       return;
     }
 
     const body = new FormData();
     body.set('event', JSON.stringify(payload));
-    body.set('agtUsername', username);
-    body.set('altcha', altcha);
+    if (!member) {
+      body.set('agtUsername', username);
+      body.set('altcha', altcha as string);
+    }
     if (cover) body.set('cover', cover, cover.name);
     setState({ kind: 'submitting', message: '' });
     try {
-      await apiRequest('/api/submissions', { method: 'POST', body, csrf: false });
+      if (member) await submitMemberEvent(body);
+      else await apiRequest('/api/submissions', { method: 'POST', body, csrf: false });
       setState({ kind: 'success', message: translations.submissionSuccess });
       setForm(EMPTY_EVENT_FORM);
       setCover(null);
@@ -128,9 +135,15 @@ export default function SubmitEventModal({
         ) : (
           <form ref={formRef} className="submit-form" onSubmit={(event) => void submit(event)} noValidate>
             <div className="settings-scroll-region">
-              <p className="field-help">{translations.submissionIntro}</p>
-              <p className="field-help">{translations.submissionLoggingNotice}</p>
-              <div className="form-grid">
+              {member ? (
+                <p className="field-help">{formatTranslation(translations.memberSubmissionIntro, { username: member.username })}</p>
+              ) : (
+                <>
+                  <p className="field-help">{translations.submissionIntro}</p>
+                  <p className="field-help">{translations.submissionLoggingNotice}</p>
+                </>
+              )}
+              <div className="form-grid" hidden={member !== null}>
                 <label className="field span-2">
                   <span>{translations.agtUsername} *</span>
                   <input
@@ -167,14 +180,16 @@ export default function SubmitEventModal({
                   </small>
                   {coverError && <small className="field-error">{coverError}</small>}
                 </label>
-                <div className="span-2 captcha-row">
-                  <altcha-widget
-                    challenge="/api/altcha/challenge"
-                    name="altcha"
-                    language={altchaLanguage(locale)}
-                    auto="onfocus"
-                  />
-                </div>
+                {!member && (
+                  <div className="span-2 captcha-row">
+                    <altcha-widget
+                      challenge="/api/altcha/challenge"
+                      name="altcha"
+                      language={altchaLanguage(locale)}
+                      auto="onfocus"
+                    />
+                  </div>
+                )}
               </div>
             </div>
             <footer className="settings-modal-footer">

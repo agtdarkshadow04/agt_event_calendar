@@ -14,6 +14,8 @@ export interface AppContext {
   logs: LogStore;
   /** `AGT_SETUP_PASSWORD` from the environment; used only while no admin exists. */
   setupPassword: string | null;
+  /** `AGT_EVENT_CALENDAR_IAM_API_KEY` from the environment (spec IAM-1), or null. Never logged or returned. */
+  iamApiKey: string | null;
   version: string;
   /** The backup/restore operation lock and data-write barrier (BAK-8). */
   operation: OperationLock;
