@@ -56,6 +56,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `events.submitted_by_member_id`. Log store migration `0002` allows member actors in the audit log. Both run at
   startup, and backups from earlier versions still restore.
 
+### Security
+
+- `glob`, used by `@fastify/static`, is updated from 14.0.4 to 14.0.7 for
+  [GHSA-qxr8-q827-836c](https://github.com/advisories/GHSA-qxr8-q827-836c) (moderate): `ignore` patterns lacked the
+  brace-expansion limit. The calendar passes `glob` no patterns from requests.
+
 ## [3.0.0] - 2026-11-10
 
 ### Upgrade notes
