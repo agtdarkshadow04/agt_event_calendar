@@ -73,6 +73,7 @@ function EventEditor({ event, onSaved, onCancel }: { event: AdminApiEvent | null
     <form className="admin-panel admin-form" onSubmit={(submit) => void save(submit)} noValidate>
       <h3>{event ? `${t.edit}: ${event.name}` : t.newEvent}</h3>
       {event?.submitterAgtUsername && <p>{t.submittedBy}: <strong>{event.submitterAgtUsername}</strong></p>}
+      {event?.submittedBy && <p>{t.submittedByMember}: <strong>{event.submittedBy}</strong></p>}
       {event?.legacyId && <p>{t.legacyId}: <code>{event.legacyId}</code></p>}
       <EventFormFields value={form} onChange={setForm} errors={errors} translations={pt} timeZone={timeZone} timeZoneOffset={timeZoneOffset} />
       <div className="form-grid">
@@ -202,7 +203,7 @@ export function EventsPanel({ moderation, onChanged }: { moderation: boolean; on
                   </td>
                   <td>{dateFormat.format(new Date(event.start))}</td>
                   <td><span className={`status-pill ${event.status}`}>{statusLabel(t, event.status)}</span></td>
-                  <td>{moderation ? event.submitterAgtUsername : event.legacyId ?? '—'}</td>
+                  <td>{moderation ? event.submitterAgtUsername ?? (event.submittedBy ? `${event.submittedBy} (${t.memberSubmitter})` : '—') : event.legacyId ?? '—'}</td>
                   <td>
                     <div className="admin-row-actions">
                       {event.status === 'pending' ? (

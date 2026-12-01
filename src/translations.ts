@@ -319,6 +319,7 @@ const english = {
   keepCover: 'Keep the cover image',
   backToList: 'Back to the list',
   eventStatusLabel: 'Status: {{status}}',
+  closeNamed: 'Close {{name}}',
 } as const;
 
 export type Translations = {
@@ -619,6 +620,7 @@ const french: Translations = {
   keepCover: 'Conserver l\'image de couverture',
   backToList: 'Retour à la liste',
   eventStatusLabel: 'Statut : {{status}}',
+  closeNamed: 'Fermer {{name}}',
 };
 
 const german: Translations = {
@@ -915,6 +917,7 @@ const german: Translations = {
   keepCover: 'Titelbild behalten',
   backToList: 'Zurück zur Liste',
   eventStatusLabel: 'Status: {{status}}',
+  closeNamed: '{{name}} schließen',
 };
 
 const spanish: Translations = {
@@ -1211,6 +1214,7 @@ const spanish: Translations = {
   keepCover: 'Conservar la imagen de portada',
   backToList: 'Volver a la lista',
   eventStatusLabel: 'Estado: {{status}}',
+  closeNamed: 'Cerrar {{name}}',
 };
 
 const portuguese: Translations = {
@@ -1507,6 +1511,7 @@ const portuguese: Translations = {
   keepCover: 'Manter a imagem de capa',
   backToList: 'Voltar à lista',
   eventStatusLabel: 'Status: {{status}}',
+  closeNamed: 'Fechar {{name}}',
 };
 
 const italian: Translations = {
@@ -1803,6 +1808,7 @@ const italian: Translations = {
   keepCover: 'Mantieni l\'immagine di copertina',
   backToList: 'Torna all\'elenco',
   eventStatusLabel: 'Stato: {{status}}',
+  closeNamed: 'Chiudi {{name}}',
 };
 
 const thai: Translations = {
@@ -2099,6 +2105,7 @@ const thai: Translations = {
   keepCover: 'เก็บภาพหน้าปกไว้',
   backToList: 'กลับไปที่รายการ',
   eventStatusLabel: 'สถานะ: {{status}}',
+  closeNamed: 'ปิด {{name}}',
 };
 
 const chinese: Translations = {
@@ -2395,6 +2402,7 @@ const chinese: Translations = {
   keepCover: '保留封面图片',
   backToList: '返回列表',
   eventStatusLabel: '状态：{{status}}',
+  closeNamed: '关闭{{name}}',
 };
 
 const hindi: Translations = {
@@ -2691,6 +2699,7 @@ const hindi: Translations = {
   keepCover: 'कवर छवि रखें',
   backToList: 'सूची पर वापस जाएँ',
   eventStatusLabel: 'स्थिति: {{status}}',
+  closeNamed: '{{name}} बंद करें',
 };
 
 const japanese: Translations = {
@@ -2987,6 +2996,7 @@ const japanese: Translations = {
   keepCover: 'カバー画像を残す',
   backToList: '一覧に戻る',
   eventStatusLabel: '状態：{{status}}',
+  closeNamed: '{{name}}を閉じる',
 };
 
 export const TRANSLATIONS: Record<Locale, Translations> = {

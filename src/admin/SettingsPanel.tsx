@@ -2,6 +2,16 @@ import { useCallback, useEffect, useState } from 'react';
 import { apiRequest } from '../lib/client';
 import { errorMessage, useAdmin } from './context';
 
+/** AGT sign-in's status (spec IAM-1): what the server still needs, never the API key's value. */
+interface IamStatus {
+  enabled: boolean;
+  available: boolean;
+  missing: ('baseUrl' | 'appId' | 'apiKey')[];
+}
+
+const missingName = (missing: IamStatus['missing'][number]) =>
+  (missing === 'apiKey' ? 'AGT_EVENT_CALENDAR_IAM_API_KEY' : `iam.${missing}`);
+
 interface SettingState {
   key: string;
   value: unknown;
@@ -22,10 +32,16 @@ export function SettingsPanel() {
   const [draft, setDraft] = useState<Record<string, unknown>>({});
   const [message, setMessage] = useState<{ error: boolean; text: string }>({ error: false, text: '' });
 
+  const [iam, setIam] = useState<IamStatus | null>(null);
+
   const load = useCallback(async () => {
     try {
-      const result = await apiRequest<SettingState[]>('/api/admin/settings');
+      const [result, status] = await Promise.all([
+        apiRequest<SettingState[]>('/api/admin/settings'),
+        apiRequest<IamStatus>('/api/admin/iam'),
+      ]);
       setStates(result);
+      setIam(status);
       setDraft({});
     } catch (error) {
       setMessage({ error: true, text: errorMessage(error, admin) });
@@ -39,6 +55,7 @@ export function SettingsPanel() {
   const save = async (values: Record<string, unknown>) => {
     try {
       setStates(await apiRequest<SettingState[]>('/api/admin/settings', { method: 'PUT', json: { values } }));
+      setIam(await apiRequest<IamStatus>('/api/admin/iam'));
       setDraft({});
       setMessage({ error: false, text: t.saved });
     } catch (error) {
@@ -63,6 +80,13 @@ export function SettingsPanel() {
                 <code>{state.key}</code>
                 <p className="field-help">{state.description}</p>
                 <p className="field-help">{sourceLabel(state)}</p>
+                {state.key === 'iam.enabled' && iam && (
+                  <p className={iam.enabled && !iam.available ? 'admin-notice' : 'field-help'} role="status">
+                    {iam.available ? t.iamAvailable
+                      : iam.enabled ? t.iamMissing.replace('{{missing}}', iam.missing.map(missingName).join(', '))
+                        : iam.missing.length ? t.iamOffMissing.replace('{{missing}}', iam.missing.map(missingName).join(', ')) : t.iamOff}
+                  </p>
+                )}
               </div>
               <div className="admin-toolbar">
                 {typeof state.default === 'boolean' ? (

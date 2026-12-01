@@ -10,11 +10,17 @@ import {
   CakeIcon,
   PlusIcon,
   SettingsIcon,
+  UserIcon,
 } from './components/Icons';
+import { AccountModal } from './components/AccountModal';
+import { MemberEventsModal } from './components/MemberEventsModal';
 import { NationalHolidaysModal } from './components/NationalHolidaysModal';
 import { SettingsModal } from './components/SettingsModal';
-import { findEventByAnyId, toCalendarEvent } from './lib/api';
-import type { ApiEvent, PublicSettings } from './lib/api';
+import { findEventByAnyId, roleAtLeast, toCalendarEvent } from './lib/api';
+import type { ApiEvent, ApiMember, PublicSettings } from './lib/api';
+import { errorText } from './lib/errors';
+import { currentMember, moderateEvent } from './lib/memberApi';
+import type { MemberEventList } from './lib/memberApi';
 import { loadBookmarks, migrateLegacyBookmarks, saveBookmarks } from './lib/bookmarks';
 import { ApiError, apiRequest } from './lib/client';
 import { MaintenanceNotice } from './components/MaintenanceNotice';
@@ -25,7 +31,8 @@ import {
   resolveTimeZone,
   saveSettings,
 } from './lib/settings';
-import { DEFAULT_GLYPH_TOOL_URL, withEventId } from './lib/urls';
+import { DEFAULT_GLYPH_TOOL_URL, memberPageOf, withEventId, withMemberPage } from './lib/urls';
+import type { MemberPage } from './lib/urls';
 import { formatTranslation, getTranslations } from './translations';
 import type { CalendarEvent, EventFilters } from './types';
 
@@ -70,6 +77,10 @@ function App() {
   const [showChangeLog, setShowChangeLog] = useState(false);
   const [showNationalHolidays, setShowNationalHolidays] = useState(false);
   const [showBookmarks, setShowBookmarks] = useState(false);
+  // The signed-in member (spec MEM-8): `undefined` until the session check answers.
+  const [member, setMember] = useState<ApiMember | null | undefined>(undefined);
+  const [showAccount, setShowAccount] = useState(false);
+  const [memberList, setMemberList] = useState<MemberEventList | null>(null);
   const [bookmarks, setBookmarks] = useState<BookmarkState>(() => {
     try {
       return { ids: loadBookmarks(), error: null };
@@ -127,6 +138,35 @@ function App() {
   useEffect(() => {
     void loadEvents();
   }, [loadEvents]);
+
+  useEffect(() => {
+    currentMember().then(setMember, (error: unknown) => {
+      console.error('Unable to check the member session', error);
+      setMember(null);
+    });
+  }, []);
+
+  /** Keeps `?page=` in step with the open member dialog (FE-4). */
+  const showMemberPage = useCallback((page: MemberPage | null) => {
+    window.history.replaceState(window.history.state, '', withMemberPage(window.location.href, page));
+  }, []);
+
+  // `?page=login|submissions|moderation` opens the member dialogs, once, after the session check has answered.
+  const deepLinkHandled = useRef(false);
+  useEffect(() => {
+    if (member === undefined || deepLinkHandled.current) return;
+    deepLinkHandled.current = true;
+    const page = memberPageOf(window.location.href);
+    if (page === null) return;
+    if (page === 'login' || member === null) {
+      setShowAccount(true);
+      if (page !== 'login') showMemberPage('login');
+    } else if (page === 'moderation' && !roleAtLeast(member.role, 'Moderator')) {
+      showMemberPage(null);
+    } else {
+      setMemberList(page === 'submissions' ? 'mine' : 'moderation');
+    }
+  }, [member, showMemberPage]);
 
   useEffect(() => {
     try {
@@ -229,6 +269,37 @@ function App() {
   );
   const closeBookmarks = useCallback(() => setShowBookmarks(false), []);
   const closeSubmitEvent = useCallback(() => setShowSubmitEvent(false), []);
+  const openAccount = useCallback(() => {
+    setShowAccount(true);
+    showMemberPage('login');
+  }, [showMemberPage]);
+  const closeAccount = useCallback(() => {
+    setShowAccount(false);
+    showMemberPage(null);
+  }, [showMemberPage]);
+  const openMemberList = useCallback((list: MemberEventList) => {
+    setShowAccount(false);
+    setMemberList(list);
+    showMemberPage(list === 'mine' ? 'submissions' : 'moderation');
+  }, [showMemberPage]);
+  const closeMemberList = useCallback(() => {
+    setMemberList(null);
+    showMemberPage(null);
+  }, [showMemberPage]);
+  const changeMember = useCallback((next: ApiMember | null) => {
+    setMember(next);
+    if (next === null) setMemberList(null);
+  }, []);
+  const unpublishSelected = useCallback(async (id: string) => {
+    try {
+      await moderateEvent(id, 'unpublished');
+      closeSelectedEvent();
+      void loadEvents();
+      return null;
+    } catch (error: unknown) {
+      return errorText(error, translations);
+    }
+  }, [closeSelectedEvent, loadEvents, translations]);
   const openChangeLog = useCallback(() => {
     setShowSettings(false);
     setShowChangeLog(true);
@@ -336,6 +407,18 @@ function App() {
               title={translations.nationalHolidays}
             >
               <CakeIcon className="national-holidays-button-icon" />
+            </button>
+            <button
+              className={`account-button${member ? ' is-signed-in' : ''}`}
+              type="button"
+              onClick={openAccount}
+              aria-label={member ? formatTranslation(translations.signedInAs, { username: member.username }) : translations.openAccount}
+              aria-haspopup="dialog"
+              aria-expanded={showAccount}
+              aria-controls="account-dialog"
+              title={member ? formatTranslation(translations.signedInAs, { username: member.username }) : translations.openAccount}
+            >
+              <UserIcon className="account-button-icon" />
             </button>
             <a
               className="bug-link"
@@ -545,6 +628,7 @@ function App() {
             timeZoneOffset={timeZoneOffset}
             submissionsEnabled={publicSettings.submissionsEnabled}
             maxImageBytes={publicSettings.maxImageBytes}
+            member={member ?? null}
             onClose={closeSubmitEvent}
           />
         </Suspense>
@@ -566,8 +650,32 @@ function App() {
         bookmarked={selectedEvent !== null && bookmarks.ids.includes(selectedEvent.id)}
         bookmarkError={bookmarkError}
         onToggleBookmark={toggleBookmark}
+        onUnpublish={member && roleAtLeast(member.role, 'Moderator') ? unpublishSelected : undefined}
         onClose={closeSelectedEvent}
       />
+
+      {showAccount && member !== undefined && (
+        <AccountModal
+          locale={settings.locale}
+          member={member}
+          agtSignIn={publicSettings.iam.signIn}
+          onMemberChange={changeMember}
+          onOpenList={openMemberList}
+          onClose={closeAccount}
+        />
+      )}
+
+      {memberList && member && (
+        <MemberEventsModal
+          list={memberList}
+          member={member}
+          locale={settings.locale}
+          timeZone={timeZone}
+          timeZoneOffset={timeZoneOffset}
+          onCalendarChanged={() => void loadEvents()}
+          onClose={closeMemberList}
+        />
+      )}
     </div>
   );
 }

@@ -27,7 +27,7 @@ describe('translated errors (I18N-6)', () => {
     }
     // Field strings name the field, except the ones that only make sense on their own.
     for (const code of FIELD_CODES) {
-      if (['same_as_setup_password', 'link_ignored', 'image_not_found'].includes(code)) continue;
+      if (['same_as_setup_password', 'link_ignored', 'image_not_found', 'email_not_allowed'].includes(code)) continue;
       assert.ok(TRANSLATIONS.en[`field.${code}` as keyof typeof TRANSLATIONS.en].includes('{{field}}'), code);
     }
   });

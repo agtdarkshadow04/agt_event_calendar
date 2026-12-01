@@ -40,3 +40,21 @@ export function withEventId(value: string, eventId: string | null): string {
   }
   return url.href;
 }
+
+/** The member pages a deep link can open (`?page=`, FE-4, spec MEM-8). */
+export const MEMBER_PAGES = ['login', 'submissions', 'moderation'] as const;
+export type MemberPage = (typeof MEMBER_PAGES)[number];
+
+/** The member page a URL asks for, or null for none or an unknown one. */
+export function memberPageOf(value: string): MemberPage | null {
+  const page = new URL(value).searchParams.get('page');
+  return (MEMBER_PAGES as readonly string[]).includes(page ?? '') ? page as MemberPage : null;
+}
+
+/** The URL with `?page=` set to a member page, or removed. */
+export function withMemberPage(value: string, page: MemberPage | null): string {
+  const url = new URL(value);
+  if (page === null) url.searchParams.delete('page');
+  else url.searchParams.set('page', page);
+  return url.href;
+}
