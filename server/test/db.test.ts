@@ -33,10 +33,18 @@ describe('database migrations', () => {
       try {
         for (const migration of MIGRATIONS.filter((candidate) => candidate.version <= from)) db.exec(migration.sql);
         db.pragma(`user_version = ${from}`);
-        db.prepare(`INSERT INTO images (id, file_name, mime_type, size_bytes, sha256, created_at)
-          VALUES ('11111111-1111-4111-8111-111111111111', '11111111-1111-4111-8111-111111111111.png', 'image/png', 1, 'x', '2024-01-01T00:00:00.000Z')`).run();
-        db.prepare(`INSERT INTO settings (key, value, updated_at) VALUES ('site.title', '"Kept"', '2024-02-02T00:00:00.000Z')`).run();
-        db.prepare(`INSERT INTO app_secrets (name, value) VALUES ('altcha_hmac_key', 'secret')`).run();
+        // Rows as they look at schema `from`: the record timestamps arrived in 0002, the event submitter in 0003.
+        const imageColumns = from >= 2 ? ', updated_at' : '';
+        const imageValues = from >= 2 ? ", '2024-01-01T00:00:00.000Z'" : '';
+        db.prepare(`INSERT INTO images (id, file_name, mime_type, size_bytes, sha256, created_at${imageColumns})
+          VALUES ('11111111-1111-4111-8111-111111111111', '11111111-1111-4111-8111-111111111111.png', 'image/png', 1, 'x', '2024-01-01T00:00:00.000Z'${imageValues})`).run();
+        db.prepare(`INSERT INTO settings (key, value, updated_at${from >= 2 ? ', created_at' : ''})
+          VALUES ('site.title', '"Kept"', '2024-02-02T00:00:00.000Z'${from >= 2 ? ", '2024-02-02T00:00:00.000Z'" : ''})`).run();
+        db.prepare(`INSERT INTO app_secrets (name, value${from >= 2 ? ', created_at, updated_at' : ''})
+          VALUES ('altcha_hmac_key', 'secret'${from >= 2 ? ", '2024-03-03T00:00:00.000Z', '2024-03-03T00:00:00.000Z'" : ''})`).run();
+        db.prepare(`INSERT INTO events (id, name, start_utc, type, galaxy, region, system, portal_code, status, created_at, updated_at)
+          VALUES ('22222222-2222-4222-8222-222222222222', 'Kept', '2024-01-01T00:00:00.000Z', 'Meetup', 'Euclid', 'R', 'S', 'TBA',
+            'pending', '2024-01-01T00:00:00.000Z', '2024-01-01T00:00:00.000Z')`).run();
 
         assert.equal(runMigrations(db), SCHEMA_VERSION);
         assert.deepEqual(missingTables(db), []);
@@ -47,6 +55,8 @@ describe('database migrations', () => {
         const secret = db.prepare('SELECT value, created_at, updated_at FROM app_secrets').get() as Record<string, string>;
         assert.equal(secret.value, 'secret');
         assert.match(secret.created_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+        // 0003: events keep their data and have no member submitter (spec §9.4).
+        assert.deepEqual(db.prepare('SELECT name, submitted_by_member_id FROM events').get(), { name: 'Kept', submitted_by_member_id: null });
       } finally {
         db.close();
       }

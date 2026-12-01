@@ -37,6 +37,7 @@ const DEFAULT_PUBLIC_SETTINGS: PublicSettings = {
   glyphToolUrl: DEFAULT_GLYPH_TOOL_URL,
   submissionsEnabled: false,
   maxImageBytes: 10 * 1024 * 1024,
+  iam: { signIn: false },
 };
 
 const INITIAL_FILTERS: EventFilters = {

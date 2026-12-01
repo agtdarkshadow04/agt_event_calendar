@@ -215,7 +215,8 @@ describe('ALTCHA key (ALT-2, SEC-8)', () => {
     try {
       const config = resolveConfig(parseConfigText(`altcha:\n  hmacKey: ${configured}\n`), 'x', path.join(dir, 'config.yaml'), dir);
       const context: AppContext = {
-        config, db: openDatabase(config.databaseFile), logs: LogStore.open(config.logDatabaseFile), setupPassword: null, version: 'test',
+        config, db: openDatabase(config.databaseFile), logs: LogStore.open(config.logDatabaseFile), setupPassword: null,
+    iamApiKey: null, version: 'test',
         operation: new OperationLock(),
       };
       logStartup(createLogger(context.logs, 'silent', null), context, { migrations: [], logMigrations: [], address: 'http://127.0.0.1:8080' });

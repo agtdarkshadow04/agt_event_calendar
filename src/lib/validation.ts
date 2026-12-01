@@ -22,6 +22,10 @@ export const LIMITS = {
   link: 2_000,
   links: 20,
   agtUsername: 64,
+  memberUsername: { min: 3, max: 64 },
+  password: { min: 12, max: 1024 },
+  /** Traveller Name and password of an AGT sign-in, in code points (spec IAM-6). */
+  iamCredential: 42,
   holidayText: 200,
   changes: 10_000,
 } as const;
@@ -252,6 +256,71 @@ export function validateAgtUsername(
   return errors.length > 0
     ? { ok: false, errors, notices: [] }
     : { ok: true, value: username, notices: [] };
+}
+
+const MEMBER_USERNAME_PATTERN = /^[a-z0-9_.-]+$/;
+const CONTROL_CHARACTERS = /\p{Cc}/u;
+const codePoints = (value: string) => [...value].length;
+
+/** A local member's username as it is stored and compared: trimmed and lowercased (spec MEM-3). */
+export function normalizeMemberUsername(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+/** A new local member's username: `^[a-z0-9_.-]{3,64}$` after trimming and lowercasing (spec MEM-3). */
+export function validateMemberUsername(
+  value: unknown,
+  translations: Translations = getTranslations('en'),
+): ValidationResult<string> {
+  const username = typeof value === 'string' ? normalizeMemberUsername(value) : '';
+  const label = translations.memberUsername;
+  const { min, max } = LIMITS.memberUsername;
+  let error: FieldError | null = null;
+  if (!username) error = fieldError('username', 'required', label, undefined, translations);
+  else if (username.length < min) error = fieldError('username', 'too_short', label, { min }, translations);
+  else if (username.length > max) error = fieldError('username', 'too_long', label, { max }, translations);
+  else if (!MEMBER_USERNAME_PATTERN.test(username)) error = fieldError('username', 'invalid_format', label, undefined, translations);
+  return error ? { ok: false, errors: [error], notices: [] } : { ok: true, value: username, notices: [] };
+}
+
+/** A new password: 12 to 1024 characters (AUTH-3). `field` names the form field. */
+export function validateNewPassword(
+  value: unknown,
+  field = 'password',
+  translations: Translations = getTranslations('en'),
+): ValidationResult<string> {
+  const password = typeof value === 'string' ? value : '';
+  const label = translations.memberPassword;
+  const { min, max } = LIMITS.password;
+  const length = codePoints(password);
+  let error: FieldError | null = null;
+  if (!length) error = fieldError(field, 'required', label, undefined, translations);
+  else if (length < min) error = fieldError(field, 'too_short', label, { min }, translations);
+  else if (length > max) error = fieldError(field, 'too_long', label, { max }, translations);
+  return error ? { ok: false, errors: [error], notices: [] } : { ok: true, value: password, notices: [] };
+}
+
+/**
+ * The Traveller Name and password of an AGT sign-in (spec IAM-6): each 1–42 code points, any character but control
+ * characters. They are sent to AGT IAM unchanged, never trimmed.
+ */
+export function validateIamCredentials(
+  travellerName: unknown,
+  password: unknown,
+  translations: Translations = getTranslations('en'),
+): ValidationResult<{ travellerName: string; password: string }> {
+  const errors: FieldError[] = [];
+  const check = (field: string, value: unknown, label: string) => {
+    const text = typeof value === 'string' ? value : '';
+    const length = codePoints(text);
+    if (!length) errors.push(fieldError(field, 'required', label, undefined, translations));
+    else if (length > LIMITS.iamCredential) errors.push(fieldError(field, 'too_long', label, { max: LIMITS.iamCredential }, translations));
+    else if (CONTROL_CHARACTERS.test(text)) errors.push(fieldError(field, 'invalid_format', label, undefined, translations));
+    return text;
+  };
+  const name = check('travellerName', travellerName, translations.travellerName);
+  const secret = check('password', password, translations.memberPassword);
+  return errors.length ? { ok: false, errors, notices: [] } : { ok: true, value: { travellerName: name, password: secret }, notices: [] };
 }
 
 export interface HolidayInput {

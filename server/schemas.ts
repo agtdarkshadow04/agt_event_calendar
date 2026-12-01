@@ -89,8 +89,39 @@ export const AdminApiEventSchema = Type.Object({
   ...eventFields,
   status: EventStatusSchema,
   submitterAgtUsername: Nullable(Type.String()),
+  submittedBy: Nullable(Type.String({ description: 'The member who submitted the event, or null (spec MEM-6).' })),
   createdAt: Timestamp,
   updatedAt: Timestamp,
+}, { additionalProperties: false });
+
+/** An event as members see it: never the anonymous submitter's AGT username, which only the Admin sees. */
+export const MemberApiEventSchema = Type.Object({
+  ...eventFields,
+  status: EventStatusSchema,
+  submittedBy: Nullable(Type.String({ description: 'The submitting member, or null for an anonymous submission.' })),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+}, { additionalProperties: false });
+
+/** The multipart form of a member's submission: the event as JSON and an optional cover; no captcha, no AGT username. */
+export const MemberSubmissionFormSchema = Type.Object({
+  event: Type.String({ description: 'The event as a JSON object (see EventInput).' }),
+  cover: Type.Optional(Type.String({ format: 'binary', description: 'Optional cover: PNG, JPEG, WebP or GIF (no SVG).' })),
+});
+
+export const MemberEventResultSchema = Type.Object({ event: MemberApiEventSchema, notices: Type.Array(FieldErrorSchema) });
+export const MemberEventPageSchema = Type.Object({
+  items: Type.Array(MemberApiEventSchema),
+  nextCursor: Nullable(Type.String({ description: 'Opaque; pass it as `cursor` for the next page (API-8).' })),
+});
+export const PageQuery = Type.Object({
+  limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 200, default: 50 })),
+  cursor: Type.Optional(Type.String({ maxLength: 500 })),
+}, { additionalProperties: false });
+
+/** What a Moderator may set: approve or reject a pending event, unpublish a published one (spec MEM-1). */
+export const ModerationStatusSchema = Type.Object({
+  status: Type.Union([Type.Literal('published'), Type.Literal('rejected'), Type.Literal('unpublished')]),
 }, { additionalProperties: false });
 
 /** Event fields an author supplies. Shape only; validateEventInput() applies the rules. */
@@ -121,6 +152,12 @@ export const AdminEventResultSchema = Type.Object({
   event: AdminApiEventSchema,
   notices: Type.Array(FieldErrorSchema),
 });
+
+/** A member's edit of a pending event: the event fields, and the cover kept (its ID) or removed (null). */
+export const MemberEventInputSchema = Type.Object({
+  ...eventInputFields,
+  coverImageId: Type.Optional(Nullable(Type.String({ maxLength: 64 }))),
+}, { additionalProperties: false });
 
 // ------------------------------------------------------------------ holidays & change log
 
@@ -182,6 +219,16 @@ export const PublicSettingsSchema = Type.Object({
   glyphToolUrl: Type.String(),
   submissionsEnabled: Type.Boolean(),
   maxImageBytes: Type.Integer(),
+  iam: Type.Object({ signIn: Type.Boolean({ description: 'AGT sign-in is on and configured (spec IAM-1).' }) }),
+});
+
+/** AGT sign-in's status for the Settings tab (spec IAM-1); never the API key's value. */
+export const IamStatusSchema = Type.Object({
+  enabled: Type.Boolean({ description: 'The effective iam.enabled setting.' }),
+  available: Type.Boolean({ description: 'Enabled and fully configured.' }),
+  missing: Type.Array(Type.Union([Type.Literal('baseUrl'), Type.Literal('appId'), Type.Literal('apiKey')]), {
+    description: 'What the server still needs: iam.baseUrl, iam.appId or AGT_EVENT_CALENDAR_IAM_API_KEY.',
+  }),
 });
 
 export const SettingStateSchema = Type.Object({
@@ -209,6 +256,51 @@ export const SessionSchema = Type.Object({
   csrfHeader: Type.String(),
   version: Type.String({ description: 'The app version (SemVer), as in `package.json`.' }),
 });
+
+// ------------------------------------------------------------------ members (spec §9.4, §9.5)
+
+const MemberRoleSchema = Type.Union([Type.Literal('Editor'), Type.Literal('Moderator')]);
+const memberFields = {
+  id: Uuid,
+  username: Type.String({ description: "The username; an AGT member's Traveller Name." }),
+  role: MemberRoleSchema,
+  authSource: Type.Union([Type.Literal('local'), Type.Literal('agt_iam')]),
+};
+export const MemberSchema = Type.Object(memberFields, { additionalProperties: false });
+export const AdminMemberSchema = Type.Object({
+  ...memberFields,
+  isActive: Type.Boolean(),
+  agtTravellerId: Nullable(Type.String({ description: 'AGT members: the traveller ID AGT IAM returns.' })),
+  iamPermission: Nullable(Type.String({ description: "AGT members: their last AGT IAM tier." })),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+}, { additionalProperties: false });
+export const AdminMemberResultSchema = Type.Object({ member: AdminMemberSchema, notices: Type.Array(FieldErrorSchema) });
+export const AdminMemberPageSchema = Type.Object({ items: Type.Array(AdminMemberSchema), nextCursor: Nullable(Type.String()) });
+
+export const MemberLoginSchema = Type.Object({
+  username: Type.String({ maxLength: 1024 }),
+  password: Type.String({ maxLength: 1024 }),
+}, { additionalProperties: false });
+export const IamLoginSchema = Type.Object({
+  travellerName: Type.String({ maxLength: 200, description: 'The Traveller Name, 1–42 characters, sent to AGT IAM unchanged.' }),
+  password: Type.String({ maxLength: 200, description: 'Sent only to AGT IAM, never stored or logged.' }),
+}, { additionalProperties: false });
+export const MemberPasswordSchema = Type.Object({
+  currentPassword: Type.String({ maxLength: 1024 }),
+  password: Type.String({ maxLength: 1024 }),
+}, { additionalProperties: false });
+export const AdminMemberCreateSchema = Type.Object({
+  username: Type.String({ maxLength: 1024 }),
+  role: MemberRoleSchema,
+  password: Type.String({ maxLength: 1024 }),
+}, { additionalProperties: false });
+export const AdminMemberReplaceSchema = Type.Object({ role: MemberRoleSchema, isActive: Type.Boolean() }, { additionalProperties: false });
+export const AdminMemberPasswordSchema = Type.Object({ password: Type.String({ maxLength: 1024 }) }, { additionalProperties: false });
+export const AdminMemberListQuery = Type.Object({
+  ...PageQuery.properties,
+  q: Type.Optional(Type.String({ maxLength: 100, description: 'Text in the username or Traveller Name.' })),
+}, { additionalProperties: false });
 
 // ------------------------------------------------------------------ submissions & captcha
 
@@ -298,7 +390,7 @@ const LogLevelSchema = Type.Union([Type.Literal('info'), Type.Literal('warn'), T
 const OutcomeSchema = Type.Union([
   Type.Literal('success'), Type.Literal('denied'), Type.Literal('rate_limited'), Type.Literal('failure'),
 ]);
-const ActorTypeSchema = Type.Union([Type.Literal('admin'), Type.Literal('anonymous')]);
+const ActorTypeSchema = Type.Union([Type.Literal('admin'), Type.Literal('member'), Type.Literal('anonymous')]);
 const FilterText = Type.String({ minLength: 1, maxLength: 200 });
 const TimeFilter = Type.String({ minLength: 1, maxLength: 40, description: 'ISO 8601 UTC timestamp.' });
 const ExportFormat = Type.Union([Type.Literal('jsonl'), Type.Literal('csv')], { default: 'jsonl' });

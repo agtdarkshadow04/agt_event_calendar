@@ -120,6 +120,8 @@ export async function createBackup(context: AppContext, options: { keep?: boolea
     const snapshotDb = new Database(snapshot);
     try {
       snapshotDb.prepare('DELETE FROM sessions').run();
+      // Member sessions are never backed up either (spec MEM-9).
+      snapshotDb.prepare('DELETE FROM member_sessions').run();
       snapshotDb.pragma('journal_mode = DELETE');
       snapshotDb.exec('VACUUM');
     } finally {
@@ -482,6 +484,7 @@ async function applyRestore(
       const deleteSetting = db.prepare('DELETE FROM settings WHERE key = ?');
       for (const { key } of staged.report.ignoredSettings) deleteSetting.run(key);
       db.prepare('DELETE FROM sessions').run();
+      db.prepare('DELETE FROM member_sessions').run();
       hooks.inCommit?.();
     })();
   } catch (error) {

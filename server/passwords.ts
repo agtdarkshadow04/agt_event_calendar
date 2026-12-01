@@ -72,13 +72,17 @@ export async function verifyPassword(password: string, stored: string): Promise<
  * Checks the admin password. A stored hash that can never verify gets a server log `error` (never the hash itself),
  * and the caller answers it like a wrong password (AUTH-2).
  */
-export async function checkAdminPassword(log: FastifyBaseLogger, password: string, stored: string): Promise<boolean> {
+export async function checkAdminPassword(log: FastifyBaseLogger, password: string, stored: string, whose = 'admin'): Promise<boolean> {
   const result = await verifyPassword(password, stored);
   if (result === 'unsupported') {
-    log.error({ source: 'auth' }, 'The stored admin password hash is malformed or uses unsupported scrypt parameters.');
+    log.error({ source: 'auth' }, `The stored ${whose} password hash is malformed or uses unsupported scrypt parameters.`);
   }
   return result === 'match';
 }
+
+/** Checks a local member's password (spec MEM-3), with the same rules as the admin's. */
+export const checkMemberPassword = (log: FastifyBaseLogger, password: string, stored: string) =>
+  checkAdminPassword(log, password, stored, 'member');
 
 /** Constant-time comparison of two secrets of any length. */
 export function secretsEqual(a: string, b: string): boolean {

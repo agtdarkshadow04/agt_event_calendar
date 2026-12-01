@@ -12,6 +12,9 @@ export const ERROR_CODES = [
   'unauthorized', 'invalid_credentials', 'invalid_setup_password', 'csrf', 'submissions_closed', 'not_found',
   'defined_in_config', 'conflict', 'setup_complete', 'file_too_large', 'field_too_large', 'multipart_required',
   'image_rejected', 'archive_rejected', 'rate_limited', 'internal', 'setup_password_missing', 'maintenance',
+  // Members and AGT sign-in (spec §9.4, §9.5).
+  'forbidden', 'iam_disabled', 'app_access_denied', 'managed_by_iam', 'iam_bad_gateway', 'iam_unavailable',
+  'iam_timeout',
   // App-specific.
   'unexpected_file',
 ] as const;
@@ -22,7 +25,7 @@ export const ADMIN_ERROR_CODES = ['file_required', 'invalid_status'] as const;
 /** Every field `code`: the standard set of API-6 plus this app's own. */
 export const FIELD_CODES = [
   'required', 'too_long', 'too_short', 'out_of_range', 'too_many', 'invalid_format', 'invalid_url', 'not_allowed',
-  'duplicate', 'mismatch', 'same_as_setup_password',
+  'duplicate', 'mismatch', 'same_as_setup_password', 'email_not_allowed',
   // App-specific.
   'end_before_start', 'link_ignored', 'image_not_found', 'file_too_large',
 ] as const;

@@ -28,6 +28,10 @@ export interface ApiEvent {
 export interface AdminApiEvent extends ApiEvent {
   status: EventStatus;
   submitterAgtUsername: string | null;
+  /** The member who submitted the event (spec MEM-6), or null. */
+  submittedBy: string | null;
+  /** Server only: the submitting member's ID. Response schemas never declare it, so it is never sent. */
+  submittedByMemberId?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -60,6 +64,55 @@ export interface PublicSettings {
   glyphToolUrl: string;
   submissionsEnabled: boolean;
   maxImageBytes: number;
+  /** AGT sign-in (spec IAM-1): `signIn` is true while it is on and configured. */
+  iam: { signIn: boolean };
+}
+
+/** Member roles, least powerful first (spec MEM-1). */
+export const MEMBER_ROLES = ['Editor', 'Moderator'] as const;
+export type MemberRole = (typeof MEMBER_ROLES)[number];
+export type AuthSource = 'local' | 'agt_iam';
+
+export function isMemberRole(value: unknown): value is MemberRole {
+  return typeof value === 'string' && (MEMBER_ROLES as readonly string[]).includes(value);
+}
+
+/** Whether `role` is at least `minimum` (spec MEM-1). The server authorizes with it; the UI only hides controls. */
+export function roleAtLeast(role: MemberRole, minimum: MemberRole): boolean {
+  return MEMBER_ROLES.indexOf(role) >= MEMBER_ROLES.indexOf(minimum);
+}
+
+/** The signed-in member (spec MEM-6). An AGT member's `username` is their Traveller Name. */
+export interface ApiMember {
+  id: string;
+  username: string;
+  role: MemberRole;
+  authSource: AuthSource;
+}
+
+/** A member as the Admin sees them (spec MEM-7). */
+export interface AdminApiMember extends ApiMember {
+  isActive: boolean;
+  agtTravellerId: string | null;
+  iamPermission: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * An event as a member sees it: their own submissions, or the moderation queue (Moderators). `submittedBy` is the
+ * submitting member's username, null for an anonymous submission, whose AGT username only the Admin sees.
+ */
+export interface MemberApiEvent extends ApiEvent {
+  status: EventStatus;
+  submittedBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Page<T> {
+  items: T[];
+  nextCursor: string | null;
 }
 
 export interface ApiErrorBody {

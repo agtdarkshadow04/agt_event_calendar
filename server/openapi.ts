@@ -5,7 +5,7 @@
  */
 import fastifySwagger from '@fastify/swagger';
 import type { FastifyInstance, FastifySchema } from 'fastify';
-import { CSRF_HEADER, SESSION_COOKIE } from './session';
+import { CSRF_HEADER, MEMBER_SESSION_COOKIE, SESSION_COOKIE } from './session';
 import { ErrorBodySchema } from './schemas';
 
 declare module 'fastify' {
@@ -33,6 +33,10 @@ export const SECURITY = {
   adminRead: [{ sessionCookie: [] }],
   /** Admin writes: a valid session cookie and the CSRF header. */
   adminWrite: [{ sessionCookie: [], csrfHeader: [] }],
+  /** Member reads: a valid member session cookie (spec MEM-10). */
+  memberRead: [{ memberSessionCookie: [] }],
+  /** Member writes: a valid member session cookie and the CSRF header. */
+  memberWrite: [{ memberSessionCookie: [], csrfHeader: [] }],
 } as const;
 
 /** The `default` response every operation declares: the shared error body. */
@@ -58,13 +62,15 @@ export async function registerOpenApi(app: FastifyInstance, version: string): Pr
         version,
         description:
           'REST API of the self-hosted AGT Event Calendar. Admin routes need the session cookie set by '
-          + `/api/admin/login; state-changing admin, setup and login requests also need the \`${CSRF_HEADER}: 1\` header. `
+          + '/api/admin/login, member routes the member session cookie set by /api/member/login or /api/member/iam/login; '
+          + `state-changing admin, member, setup and login requests also need the \`${CSRF_HEADER}: 1\` header. `
           + 'Errors use the ErrorBody shape. Server messages are English.',
       },
       tags: [
         { name: 'public', description: 'Anonymous calendar data.' },
         { name: 'submissions', description: 'Anonymous event submissions, protected by ALTCHA and rate limits.' },
-        { name: 'auth', description: 'First-run setup and admin sign-in.' },
+        { name: 'auth', description: 'First-run setup, admin sign-in and member sign-in (local and AGT).' },
+        { name: 'members', description: "Members' own events and moderation, and the Admin's Members tab." },
         { name: 'admin', description: 'Admin account and dashboard settings.' },
         { name: 'events', description: 'Admin event management and moderation.' },
         { name: 'holidays', description: 'Admin national holiday management.' },
@@ -77,6 +83,7 @@ export async function registerOpenApi(app: FastifyInstance, version: string): Pr
         securitySchemes: {
           sessionCookie: { type: 'apiKey', in: 'cookie', name: SESSION_COOKIE },
           csrfHeader: { type: 'apiKey', in: 'header', name: CSRF_HEADER, description: 'Must be "1".' },
+          memberSessionCookie: { type: 'apiKey', in: 'cookie', name: MEMBER_SESSION_COOKIE },
         },
       },
     },

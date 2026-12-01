@@ -17,10 +17,12 @@ import { setting } from './context';
 import { openSqlite, runMigrations } from './db';
 import type { Db, Migration, OnMigration } from './db';
 import initialLogSchema from './migrations/logs/0001_initial.sql';
+import memberActor from './migrations/logs/0002_member_actor.sql';
 
 /** Numbered plain-SQL migrations of the log store. Never edit a released one; add a new one. */
 export const LOG_MIGRATIONS: Migration[] = [
   { version: 1, name: '0001_initial', sql: initialLogSchema },
+  { version: 2, name: '0002_member_actor', sql: memberActor },
 ];
 
 export const LOG_SCHEMA_VERSION = LOG_MIGRATIONS[LOG_MIGRATIONS.length - 1].version;
@@ -32,7 +34,7 @@ const LEVEL_VALUES: Record<ServerLogLevel, number> = { info: 30, warn: 40, error
 
 export const AUDIT_OUTCOMES = ['success', 'denied', 'rate_limited', 'failure'] as const;
 export type AuditOutcome = (typeof AUDIT_OUTCOMES)[number];
-export const ACTOR_TYPES = ['admin', 'anonymous'] as const;
+export const ACTOR_TYPES = ['admin', 'member', 'anonymous'] as const;
 export type ActorType = (typeof ACTOR_TYPES)[number];
 
 /** Non-success audit entries with the same key within this window are coalesced (LOG-11). */
