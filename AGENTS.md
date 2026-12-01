@@ -13,8 +13,8 @@ write rarely, the data is small, and one process owns it. Deployment: Docker Com
 local systemd service on Ubuntu/Debian (`deploy/agt-event-calendar.service`); both are documented in `README.md`.
 
 This app follows, and is the reference implementation of, the
-**[AGT Web Application Specification](docs/agt-webapp-spec.md) v7.0.0-rc.1**
-(`agtdarkshadow04/agt_webapp_specification@v7.0.0-rc.1`), the release candidate of 7.0.0, which the calendar
+**[AGT Web Application Specification](docs/agt-webapp-spec.md) v7.0.0-rc.2**
+(`agtdarkshadow04/agt_webapp_specification@v7.0.0-rc.2`), the release candidate of 7.0.0, which the calendar
 implements before 7.0.0 is released (SPEC-1, SPEC-2). Pin `v7.0.0` once it is tagged, before the next release.
 Read it before changing architecture, API, security, UI or deployment. `docs/agt-webapp-spec.md` is a pinned copy of that tag: never edit it (SPEC-2). Propose rule changes as
 a PR to the spec repository (SPEC-4); move to a newer spec version in a PR of its own (SPEC-3). Where this app
@@ -96,7 +96,7 @@ The Vite "chunks larger than 500 kB" warning on build is pre-existing and expect
 | `src/styles.css` | All public styling (grep for the class you need); imports `agt-base.css` first; admin styles in `src/admin/admin.css` |
 | `public/` | Static assets incl. the bundled fonts (NMS Futura, NMS Glyphs Mono, flags) and their licence files, copied unmodified from the spec (`server/test/assets.test.ts` checks the hashes). Large binaries — don't open |
 | `deploy/` | systemd unit and Caddy example for local installations |
-| `docs/agt-webapp-spec.md` | Pinned copy of the AGT Web Application Specification v7.0.0-rc.1 (tag `v7.0.0-rc.1`). Never edit; source: `agtdarkshadow04/agt_webapp_specification` |
+| `docs/agt-webapp-spec.md` | Pinned copy of the AGT Web Application Specification v7.0.0-rc.2 (tag `v7.0.0-rc.2`). Never edit; source: `agtdarkshadow04/agt_webapp_specification` |
 
 ## Conventions and gotchas
 
@@ -185,5 +185,4 @@ This table is the only list of the calendar's deviations; the spec itself no lon
 | NAME-2, CFG-2 | Env vars `AGT_SETUP_PASSWORD`, `AGT_CONFIG_FILE`, `AGT_SERVER_HOST`, `AGT_STATIC_DIR` (no `EVENT_CALENDAR` segment); session cookie `agt_session`; Compose service `calendar` and volume `calendar-data`; SQLite file `agt-calendar.sqlite` | Legacy names from before the spec. Renaming them would break existing `.env` files, sign everyone out and orphan the data volume. |
 | CFG-5 | Backup/import upload limits are under `migration.*` instead of `backup.*` | Operators may already set them in `config.yaml`; unknown keys stop the server. |
 | STACK-1 | Extra runtime dependency `papaparse` | Parses the legacy CSVs for Migrate from Amplify. |
-| IAM-1 | AGT sign-in's status (`{ enabled, available, missing }`) is served by `GET /api/admin/iam`, not added to the `GET`/`PUT /api/admin/settings` responses | Those responses are a plain array of setting states; adding a field would change their shape, a breaking API change (VER-3). Proposed as a spec clarification before 7.0.0 is released |
 | SEC-8, CFG-5 | **To fix:** `altcha.hmacKey` is still accepted in `config.yaml` (ignored, with a startup warning) | Deprecated in 3.0.0 so existing config files still load (VER-10, spec 5.0.0 upgrade notes); remove it from the schema in 4.0.0, the next major release. |

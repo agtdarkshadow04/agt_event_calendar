@@ -858,8 +858,11 @@ recorded here first.
   AGT sign-in is **available** while `iam.enabled` is on and `iam.baseUrl`, `iam.appId` and the API key are all set.
   - While it is on but something is missing, the server logs one `warn` at startup (source `config`) naming each
     missing item (`iam.baseUrl`, `iam.appId`, `AGT_<APP>_IAM_API_KEY`), never a value.
-  - `GET` and `PUT /api/admin/settings` also return `iam: { enabled, available, missing }`, where `missing` lists
-    `baseUrl`, `appId` or `apiKey`.
+  - The Admin's API returns AGT sign-in's status, `{ enabled, available, missing }`, where `missing` lists
+    `baseUrl`, `appId` or `apiKey`. It goes in one of two places:
+    - as an `iam` field of the `GET` and `PUT /api/admin/settings` responses, when those are an object;
+    - from `GET /api/admin/iam` (an admin read, API-11), when adding a field to those responses would change their
+      shape, for example because they are a plain array (a breaking change, VER-3).
   - `GET /api/settings/public` returns `iam: { signIn }`, which is true while AGT sign-in is available (CFG-10).
   - The Settings tab shows the toggle (read-only when `config.yaml` sets it, CFG-9) and what is still missing, by
     the names above.

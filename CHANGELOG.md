@@ -49,7 +49,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Changed
 
-- **Spec:** the calendar follows the AGT Web Application Specification **v7.0.0-rc.1**, the release candidate of
+- **Spec:** the calendar follows the AGT Web Application Specification **v7.0.0-rc.2**, the release candidate of
   7.0.0, while 7.0.0 is unreleased (SPEC-1, SPEC-2).
 - **Self-hosting:** the server still makes no outbound request, except to AGT IAM while AGT sign-in is on.
 - **Migrations:** database migration `0003` adds the `members` and `member_sessions` tables and

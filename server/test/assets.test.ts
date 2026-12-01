@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 
 // Brand assets and the base stylesheet are copied unmodified from the spec's assets/ (UI-15, UI-16).
 
-/** SHA-256 of each file in the spec's assets/README.md at v7.0.0-rc.1. */
+/** SHA-256 of each file in the spec's assets/README.md at v7.0.0-rc.2. */
 const SPEC_ASSETS: Record<string, string> = {
   'public/AgtOfficialLogo.webp': '8bed1e5481a7ca2fc47728d67cebaa7a0e86412499b886d5755ed99bc9456674',
   'public/NMSFuturaProBook_Kerned.ttf': '08ad168f7fe58780fcb11c9369c9762ab83f30356fe4192ed60050a216a9798b',
