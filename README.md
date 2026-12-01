@@ -2,9 +2,9 @@
 
 > **AI Disclosure:** This software was created using generative AI.
 
-AGT Event Calendar is a self-hosted calendar for events hosted by the Alliance of Galactic Travellers and related No Man's Sky communities. It runs completely locally, with **Docker Compose** or as a **systemd service** on Ubuntu/Debian: a Fastify server with a SQLite database serves the React calendar, an in-app event submission form with a moderation queue, and an admin dashboard.
+AGT Event Calendar is a self-hosted calendar for events hosted by the Alliance of Galactic Travellers and related No Man's Sky communities. It runs completely locally, with **Docker Compose** or as a **systemd service** on Ubuntu/Debian: a Fastify server with a SQLite database serves the React calendar, an in-app event submission form with a moderation queue, optional member accounts (Editors and Moderators, local or signed in with their AGT account), and an admin dashboard.
 
-- No cloud services, no third-party CDNs, and no outbound requests from the server.
+- No cloud services, no third-party CDNs, and no outbound requests from the server, except to AGT IAM while the optional [AGT sign-in](#agt-sign-in) is on (it is off by default).
 - The visitor's browser loads only files served by the app. The one exception is external images that authors reference in event descriptions (see [Content safety](#content-safety)).
 - All data (events, national holidays, change log, uploaded images) lives in one data directory: a Docker volume, or `/var/lib/agt-event-calendar` for a local installation.
 
@@ -14,6 +14,8 @@ AGT Event Calendar is a self-hosted calendar for events hosted by the Alliance o
 - [First run](#first-run)
 - [Configuration reference](#configuration-reference)
 - [Admin dashboard](#admin-dashboard)
+- [Members](#members)
+- [AGT sign-in](#agt-sign-in)
 - [Migrating from Amplify](#migrating-from-amplify)
 - [Backup & restore](#backup--restore)
 - [Logs](#logs)
@@ -212,12 +214,13 @@ Configuration comes from three places:
 | Variable | Set by | Purpose |
 | --- | --- | --- |
 | `AGT_SETUP_PASSWORD` | You, in `.env` | First-run setup only (see [First run](#first-run)). At most 1024 characters: while no admin exists, a longer value stops the server. |
+| `AGT_EVENT_CALENDAR_IAM_API_KEY` | You, in `.env` | Only for [AGT sign-in](#agt-sign-in): the API key AGT IAM gave this installation's App ID. Never logged, returned or backed up. |
 | `AGT_CONFIG_FILE` | `Dockerfile` / systemd unit | Path of `config.yaml` (default `./config.yaml`). |
 | `AGT_SERVER_HOST` | `Dockerfile` | Listen address when `server.host` is not in `config.yaml`. The Docker image sets `0.0.0.0`. |
 | `AGT_STATIC_DIR` | Development only | Override path to the built `dist/`. |
 | `NODE_ENV` | `Dockerfile` / systemd unit | `production`. |
 
-`.env` is git-ignored and never included in backups. The variable names predate the AGT web app naming scheme (`AGT_<APP>_…`) and are kept so that existing installations keep working.
+`.env` is git-ignored and never included in backups. The older variable names predate the AGT web app naming scheme (`AGT_<APP>_…`) and are kept so that existing installations keep working; new ones, such as `AGT_EVENT_CALENDAR_IAM_API_KEY`, follow it.
 
 `config.example.yaml` documents every key with its default.
 
@@ -243,13 +246,18 @@ This is enforced on the server. No API path, migration, backup restore or bulk u
 | `storage.uploadsDir` | `uploads` | Uploaded images, relative to `dataDir`. |
 | `storage.backupsDir` | `backups` | Automatic pre-restore backups and temporary files, relative to `dataDir`. |
 | `storage.logDatabaseFile` | `logs.sqlite` | Log store (server log and audit log), relative to `dataDir`. Never part of a backup. |
-| `session.ttlHours` | `12` | Admin session lifetime. |
+| `session.ttlHours` | `12` | Admin and member session lifetime. An AGT member's session ends sooner if AGT IAM's token expires sooner. |
 | `session.secureCookie` | `auto` | `auto` marks the cookie `Secure` for HTTPS requests; `true`/`false` force it. |
-| `rateLimits.login` | `max: 10`, `windowMinutes: 15` | Admin login attempts per client. |
+| `rateLimits.login` | `max: 10`, `windowMinutes: 15` | Sign-in and password-change attempts per client: the admin sign-in, member sign-in, AGT sign-in and member password change each count separately. |
 | `rateLimits.setup` | `max: 10`, `windowMinutes: 15` | First-run setup attempts per client. |
 | `rateLimits.adminUploads` | `max: 120`, `windowMinutes: 15` | Admin image uploads per client. |
 | `altcha.cost` | `5000` | Proof-of-work cost. |
 | `altcha.challengeTtlSeconds` | `600` | Challenges expire after this time. |
+| `iam.baseUrl` | — | [AGT sign-in](#agt-sign-in): the AGT IAM address. `https://` only (`http://` only to `localhost` or a loopback address, for tests). |
+| `iam.appId` | — | The App ID AGT IAM registered for this installation. |
+| `iam.timeoutSeconds` | `10` | How long an AGT sign-in waits for AGT IAM (1–30). It is never retried. |
+| `iam.defaultRole` | `Editor` | The role of an authorized AGT tier that `iam.roleMap` does not list. |
+| `iam.roleMap` | `{}` | AGT IAM tier → role (`Editor` or `Moderator`), matched exactly, e.g. `{ WRITE: Editor, SUBADMIN1: Moderator, SUBADMIN2: Moderator, ADMIN: Moderator }`. |
 
 The captcha's HMAC key is generated at startup and stored in the database; it is never configured. `altcha.hmacKey` from earlier versions is deprecated: it is ignored, the server log warns at every startup until you remove it, and a later release will reject it as an unknown key.
 
@@ -261,12 +269,13 @@ The captcha's HMAC key is generated at startup and stored in the database; it is
 | `site.supportUrl` | `https://www.nms-agt.com/support` | Bug report / support link in the header. |
 | `site.glyphToolUrl` | `https://glyph.nms-agt.com/` | Base URL of the portal glyph tool. |
 | `submissions.enabled` | `true` | Accept public event submissions. When `false` the server rejects them (`403`). |
-| `submissions.rateLimit.max` | `5` | Submissions per client per window. |
+| `submissions.rateLimit.max` | `5` | Submissions per client per window; a signed-in member's count per member instead. |
 | `submissions.rateLimit.windowMinutes` | `60` | Submission rate-limit window. |
 | `uploads.maxImageBytes` | `10485760` | Maximum image size; capped at 10 MB. |
 | `migration.maxZipBytes` | `209715200` | Maximum migration/backup ZIP upload (200 MB). |
 | `migration.maxUncompressedBytes` | `1073741824` | Maximum total uncompressed ZIP size (zip-bomb protection). |
 | `migration.maxEntries` | `10000` | Maximum number of ZIP entries. |
+| `iam.enabled` | `false` | Let members sign in with their AGT account (see [AGT sign-in](#agt-sign-in)). Turning it off signs every AGT member out. |
 | `logs.serverRetentionDays` | `30` | Days server log entries are kept (1–3650). |
 | `logs.serverMaxEntries` | `100000` | Maximum number of server log entries (1000–10000000); the oldest are deleted first. |
 | `logs.auditRetentionDays` | `365` | Days audit log entries are kept (30–3650). The minimum of 30 stops anyone from erasing recent history by shortening it. |
@@ -277,10 +286,11 @@ The captcha's HMAC key is generated at startup and stored in the database; it is
 Open `/admin` and sign in. The dashboard has these tabs:
 
 - **Events**: create, edit, delete, publish and unpublish events. Times are entered in your chosen time zone (calendar settings) and stored in UTC. Pick a cover from uploaded images or upload a new one.
-- **Moderation queue**: public submissions (`pending`) with the submitter's AGT username. **Approve** publishes the event, **Reject** marks it `rejected`, **Edit** opens it in the editor.
+- **Moderation queue**: public submissions (`pending`) with the submitter's AGT username, or the member who submitted them. **Approve** publishes the event, **Reject** marks it `rejected`, **Edit** opens it in the editor.
 - **National holidays** and **Change log**: create, edit, delete, publish and unpublish. A change-log entry has a date (`YYYY-MM-DD`) and changes (comma- or line-separated; each item is shown as a bullet).
 - **Images**: view, replace and delete uploads, and remove images no event uses.
-- **Settings**: the dashboard-editable keys above. Keys defined in `config.yaml` are read-only.
+- **Members**: create local members, change their role, activate or deactivate them, set their password and delete them (see [Members](#members)).
+- **Settings**: the dashboard-editable keys above. Keys defined in `config.yaml` are read-only. Under `iam.enabled` it says whether AGT sign-in is configured or what it still needs.
 - **Server log**: warnings, errors and other events the server recorded by itself. A badge on the tab (red when there are errors) and a link in the header show new warnings and errors; opening the tab marks them as seen. See [Logs](#logs).
 - **Audit log**: what users did, read-only. See [Logs](#logs).
 - **Migrate from Amplify**: see below.
@@ -291,9 +301,48 @@ Open `/admin` and sign in. The dashboard has these tabs:
 
 Anyone can submit an event with **Add an Event** (`+` in the header). Submissions are anonymous: the form asks for an **AGT username** (shown only to the admin) and never for an email address. Each submission must pass a self-hosted [ALTCHA](https://altcha.org/) proof-of-work captcha (every solution is accepted once; challenges expire) and is rate limited. Submissions are stored as `pending` and appear on the calendar only after approval. When submissions are turned off, the button explains that submissions are closed and the server rejects submissions.
 
+### Members' submissions and moderation
+
+Signed-in members submit events with the same **Add an Event** form, without the captcha and without an AGT username, and the submissions count against `submissions.rateLimit` per member. See [Members](#members).
+
 ### Event IDs and old links
 
 Every event gets an RFC 9562 version 4 UUID. Events imported by **Migrate from Amplify** also keep their old 4-hex ID only to resolve old links: `?event_id=0001` opens the migrated event and the address bar is rewritten to its UUID, and bookmarks saved with old IDs are converted to UUIDs once, the next time the calendar loads. Bookmark import accepts both kinds of IDs; share links and bookmark exports always use UUIDs.
+
+## Members
+
+Members are optional: until you create one, the calendar works exactly as before. There is no self-registration. You create **local members** in the **Members** tab, and **AGT members** are created by their first [AGT sign-in](#agt-sign-in). Members sign in with the account button in the calendar header (or the link `/?page=login`).
+
+| Role | Can |
+| --- | --- |
+| Editor | Submit events without the captcha (they are reviewed like any submission); see their submissions and their status under **My submissions** (`/?page=submissions`); edit or withdraw their own events while they are pending |
+| Moderator | Everything an Editor can, plus review the pending events under **Moderation** (`/?page=moderation`): edit, approve or reject them, and unpublish a published event from its details. Moderators never see an anonymous submitter's AGT username |
+
+- **Local members:** a username of 3–64 lowercase letters, digits, `.`, `_` or `-`, and a password of at least 12 characters. They change their own password in the account dialog, which signs out their other sessions.
+- **Ending access:** changing a member's role, deactivating them, setting their password or deleting them signs them out at once. A deleted member's events stay, without a submitter.
+- **Sessions:** a member's session is an HttpOnly cookie (`agt_event_calendar_member_session`), separate from the admin's: a member can never use an admin page or API, and the admin session does not count as a member. Sessions last `session.ttlHours`.
+- **Backups:** members and their password hashes are part of backups; their sessions are not, and a restore signs every member out.
+
+## AGT sign-in
+
+Members can also sign in with their **AGT account** (Traveller Name and password) through **AGT IAM**, the AGT community's identity service. It is off by default; while it is off, the server makes no outbound request at all.
+
+To set it up:
+
+1. In AGT IAM, register an App ID for this installation **without** the `census:update` capability, and assign tiers to the travellers who may use the calendar.
+2. In `config.yaml`, set `iam.baseUrl`, `iam.appId` and, usually, `iam.roleMap`, e.g. `{ WRITE: Editor, SUBADMIN1: Moderator, SUBADMIN2: Moderator, ADMIN: Moderator }`. Tiers are matched exactly as AGT IAM sends them; any other authorized tier gets `iam.defaultRole` (`Editor`). The tier `NOACCESS` is always refused, and no tier ever makes anyone the calendar's admin.
+3. Put the App ID's API key in `.env` as `AGT_EVENT_CALENDAR_IAM_API_KEY` and restart.
+4. Turn on **Settings → `iam.enabled`** (or set `iam.enabled: true` in `config.yaml`). The Settings tab says whether anything is still missing, and the server log warns at startup.
+
+What happens at an AGT sign-in:
+
+- The sign-in dialog offers **Local account** or **AGT account**.
+- The server sends one request to `<iam.baseUrl>/api/v1/auth/verify` with the Traveller Name, the password and the App ID, and the API key in the `x-api-key` header. It refuses redirects, waits at most `iam.timeoutSeconds` and never retries.
+- The password goes only to AGT IAM. Neither the password nor AGT IAM's token is ever stored, logged or kept in the browser, and there is no automatic re-sign-in: when the session ends, the traveller signs in again.
+- The first sign-in creates the AGT member. Every sign-in sets their role again from their tier, and a changed role signs out their other sessions.
+- **What is stored:** the calendar stores only the traveller ID, the Traveller Name, the last tier and the role. It ignores the rest of what AGT IAM sends.
+- **What the Admin can do:** activate, deactivate or delete AGT members. AGT IAM manages their name, role and password.
+- **Turning it off:** turning `iam.enabled` off signs every AGT member out, and while AGT sign-in is unavailable (off, or missing a setting), AGT members cannot use their sessions. Their accounts and events stay.
 
 ## Migrating from Amplify
 
@@ -362,12 +411,12 @@ ZIPs with absolute paths, `..` segments or symbolic links, and ZIPs that exceed 
 
 **Backup & restore → Download backup** produces `agt-event-calendar-backup-<timestamp>.zip` containing:
 
-- `database.sqlite`: a consistent snapshot made with SQLite's online backup (sessions are removed),
+- `database.sqlite`: a consistent snapshot made with SQLite's online backup (admin and member sessions are removed),
 - `uploads/`: all uploaded images,
 - `config.yaml`: the current file exactly as mounted,
 - `manifest.json`: the backup format and its version, the app version, the database schema version, the creation time, and the size and SHA-256 checksum of every other file.
 
-`.env` and the logs (`logs.sqlite`) are **never** included. The backup **does** contain sensitive data (the admin password hash and the generated captcha key), so store it securely, and only restore backups made by an instance you trust. External images referenced in descriptions are not included, because the app does not host them.
+`.env` and the logs (`logs.sqlite`) are **never** included. The backup **does** contain sensitive data (the admin's and local members' password hashes and the generated captcha key), so store it securely, and only restore backups made by an instance you trust. External images referenced in descriptions are not included, because the app does not host them.
 
 The backup is consistent: while it is made, the calendar keeps serving pages and reads, and changes (an edit, an upload, a public submission) wait until the snapshot of the database and the uploads is done. A change that is already running when you click **Download backup** finishes first and is in the backup. If a change is still running after 30 seconds, the backup is cancelled with "The server is busy. Try again." and nothing is affected; a change that waits more than 30 seconds for a backup gets "Maintenance in progress" and can simply be repeated. Only one backup or restore runs at a time; another one gets "A backup or restore is already running."
 
@@ -377,7 +426,7 @@ Upload a backup under **Backup & restore → Restore** and review the preview. B
 
 While the restore runs, every API request gets `503` "Maintenance in progress" and the pages show a notice that retries automatically; `GET /api/health` answers `{ "status": "maintenance" }`, so Docker does not restart the container. The restore first waits up to 30 seconds for requests already in progress; if one is still running then, it is cancelled with "The server is busy. Try again." and nothing changes.
 
-Restoring replaces the database, uploads and dashboard settings, **including the admin account**, and signs everyone out. An automatic backup of the current state is saved first to `backups/pre-restore-backup-<timestamp>.zip` in the data directory (`/app/data` with Docker, `/var/lib/agt-event-calendar` for a local installation) and kept. The new database and uploads are then put in place, the current ones are set aside as `<name>.restore-old-<timestamp>`, and the restored data is migrated and checked (integrity, references, schema version, tables, and that every referenced image exists) before it is committed. If any of that fails, the set-aside files are put back and the restore reports "The restore failed and was rolled back. Nothing was changed."; your session stays valid. After a successful restore the set-aside files are deleted; any that cannot be deleted are listed in the result and the server log, for you to delete by hand (see [Troubleshooting](#leftover-restore-old-files)).
+Restoring replaces the database, uploads and dashboard settings, **including the admin account and the members**, and signs everyone out. An automatic backup of the current state is saved first to `backups/pre-restore-backup-<timestamp>.zip` in the data directory (`/app/data` with Docker, `/var/lib/agt-event-calendar` for a local installation) and kept. The new database and uploads are then put in place, the current ones are set aside as `<name>.restore-old-<timestamp>`, and the restored data is migrated and checked (integrity, references, schema version, tables, and that every referenced image exists) before it is committed. If any of that fails, the set-aside files are put back and the restore reports "The restore failed and was rolled back. Nothing was changed."; your session stays valid. After a successful restore the set-aside files are deleted; any that cannot be deleted are listed in the result and the server log, for you to delete by hand (see [Troubleshooting](#leftover-restore-old-files)).
 
 If even the rollback fails, the app stays in maintenance instead of serving data it cannot trust: see [A restore failed and the app stays in maintenance](#a-restore-failed-and-the-app-stays-in-maintenance). Dashboard settings in the backup for keys that `config.yaml` now defines are ignored and listed in the report. The server log and audit log are not changed by a restore, and the restore is recorded in the audit log.
 
@@ -410,9 +459,9 @@ The app keeps two logs in their own SQLite file, `logs.sqlite` in the data direc
 
 Retention runs at startup and then hourly: it deletes entries older than the retention period, then the oldest entries above the cap. Each run that deletes something is recorded in the server log. The retention settings are in **Settings** (or `logs.*` in `config.yaml`), and changing them is itself audited.
 
-Each audit entry records the actor (`admin` with the username, or `anonymous`), the action (the API's `operationId`, for example `createAdminEvent`, `login` or `submitEvent`), the route, the affected resource, the outcome, the HTTP status, a request ID and a short summary of the change: names and changed field names, the old and new value of changed settings, file sizes and report counts. Passwords, Markdown descriptions, file contents and the values of fields that failed validation are never logged. Repeated failed attempts from the same client within a minute are merged into one entry with a count. When a request fails with an unexpected error, the audit entry and the server log entry share the same request ID. Access logs ("request completed") are not stored; the stdout log follows `server.logLevel` as before.
+Each audit entry records the actor (`admin` or `member` with the username, an AGT member's being their Traveller Name, or `anonymous`), the action (the API's `operationId`, for example `createAdminEvent`, `login` or `submitEvent`), the route, the affected resource, the outcome, the HTTP status, a request ID and a short summary of the change: names and changed field names, the old and new value of changed settings, file sizes and report counts. Passwords, Markdown descriptions, file contents and the values of fields that failed validation are never logged. Repeated failed attempts from the same client within a minute are merged into one entry with a count. When a request fails with an unexpected error, the audit entry and the server log entry share the same request ID. Access logs ("request completed") are not stored; the stdout log follows `server.logLevel` as before.
 
-**Privacy.** The audit log never stores IP addresses. It stores a pseudonymous network identifier: a keyed hash (HMAC-SHA256, 16 hex characters) of the client address, with IPv6 addresses cut to their /64 network, and a key generated once and kept in the log store. The identifier lets you see that attempts came from the same network without revealing the address. Behind a reverse proxy, set `server.trustProxy` so the hash is of the visitor's address rather than the proxy's. The audit log also holds the admin username and, for public submissions, the submitter's AGT username, for `logs.auditRetentionDays`. The submission form tells visitors that submissions are logged with a pseudonymous network identifier for abuse prevention.
+**Privacy.** The audit log never stores IP addresses. It stores a pseudonymous network identifier: a keyed hash (HMAC-SHA256, 16 hex characters) of the client address, with IPv6 addresses cut to their /64 network, and a key generated once and kept in the log store. The identifier lets you see that attempts came from the same network without revealing the address. Behind a reverse proxy, set `server.trustProxy` so the hash is of the visitor's address rather than the proxy's. The audit log also holds the admin username, member usernames (an AGT member's Traveller Name) and, for public submissions, the submitter's AGT username, for `logs.auditRetentionDays`. For AGT members the database stores only their traveller ID, Traveller Name, last AGT tier and role. The submission form tells visitors that submissions are logged with a pseudonymous network identifier for abuse prevention.
 
 Logs are **not** part of backups, and a restore leaves both logs untouched; the restore itself is recorded in the audit log.
 
@@ -535,6 +584,10 @@ Restore a backup that contains a known admin account. Otherwise stop the app, op
 ### Submissions are rejected
 
 Check whether submissions are turned off (**Settings → `submissions.enabled`**, or in `config.yaml`), whether the rate limit was reached, and whether the captcha completed.
+
+### AGT sign-in does not work
+
+The sign-in dialog offers **AGT account** only while AGT sign-in is on and configured: check **Settings → `iam.enabled`**, which also lists what is missing (`iam.baseUrl`, `iam.appId` or `AGT_EVENT_CALENDAR_IAM_API_KEY`). "AGT sign-in is unavailable" means AGT IAM refused this installation (wrong App ID or API key, an inactive app, or a missing `auth:verify` capability): the Server log names AGT IAM's error code. "Your AGT account is not authorized" means AGT IAM gave the traveller no access (`NOACCESS`) to this App ID.
 
 ### Requests are rejected with "Too many requests"
 
